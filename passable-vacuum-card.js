@@ -1,6 +1,6 @@
 /**
  * Passable Vacuum Card
- * Version: 2.0.2
+ * Version: 2.1.0
  * GitHub: https://github.com/GBear09/passable-vacuum-card
  *
  * Passable design-system robot vacuum card featuring model-accurate Roborock Q Revo &
@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.0.2";
+const CARD_VERSION = "2.1.0";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -247,6 +247,15 @@ class PassableVacuumCard extends LitElement {
   getCardSize() {
     if (this.config?.display_mode === "summary") return 4;
     return 9;
+  }
+
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+      rows: "auto",
+      min_rows: 2,
+    };
   }
 
   connectedCallback() {
@@ -2090,10 +2099,16 @@ class PassableVacuumCard extends LitElement {
         <div class="local-overlay" @click=${() => (this._activePopup = null)}>
           <div class="local-sheet" @click=${(e) => e.stopPropagation()}>
             <div class="local-sheet-header">
-              <h3>${title}</h3>
-              <button @click=${() => (this._activePopup = null)}>
+              <button
+                type="button"
+                class="close-button"
+                @click=${() => (this._activePopup = null)}
+                aria-label="Close"
+                title="Close"
+              >
                 <ha-icon icon="mdi:close"></ha-icon>
               </button>
+              <h3>${title}</h3>
             </div>
             <div class="local-sheet-body">
               ${opts.map(
@@ -2140,14 +2155,20 @@ class PassableVacuumCard extends LitElement {
       <div class="local-overlay" @click=${() => (this._showRoutinePopup = false)}>
         <div class="local-sheet" @click=${(e) => e.stopPropagation()}>
           <div class="local-sheet-header">
-            <h3>Select Cleaning Routine</h3>
-            <button @click=${() => (this._showRoutinePopup = false)}>
+            <button
+              type="button"
+              class="close-button"
+              @click=${() => (this._showRoutinePopup = false)}
+              aria-label="Close"
+              title="Close"
+            >
               <ha-icon icon="mdi:close"></ha-icon>
             </button>
+            <h3>Select Cleaning Routine</h3>
           </div>
           <div class="local-sheet-body">
             ${manualRoutines.length === 0
-              ? html`<p style="color:var(--secondary-text-color)">No routines discovered.</p>`
+              ? html`<p style="color:var(--m3-on-surface-variant)">No routines discovered.</p>`
               : manualRoutines.map(
                   (r) => html`
                     <button
@@ -2706,6 +2727,15 @@ class PassableVacuumCard extends LitElement {
                     <span>${this._toastMsg}</span>
                   </div>
                   <div class="popup-header">
+                    <button
+                      type="button"
+                      class="close-button"
+                      @click=${() => this._closeModal()}
+                      aria-label="Close"
+                      title="Close"
+                    >
+                      <ha-icon icon="mdi:close"></ha-icon>
+                    </button>
                     <div class="popup-header-left">
                       <div class="model-thumb-box compact">
                         ${this._renderQRevoRobotSvg(isCleaning, data.isCharging, false, 30)}
@@ -2718,9 +2748,6 @@ class PassableVacuumCard extends LitElement {
                         </div>
                       </div>
                     </div>
-                    <button type="button" class="close-button" @click=${() => this._closeModal()}>
-                      <ha-icon icon="mdi:close"></ha-icon>
-                    </button>
                   </div>
 
                   ${this._renderCommandCenterTabs()}
@@ -2742,14 +2769,75 @@ class PassableVacuumCard extends LitElement {
         display: block;
         width: 100%;
         box-sizing: border-box;
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+
+        /* Material 3 Expressive Surface Hierarchy (Nerwyn Material You v5 + HA fallbacks) */
+        --m3-surface-low: var(--md-sys-color-surface-container-low, var(--card-background-color, #fff));
+        --m3-surface: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        --m3-surface-high: var(--md-sys-color-surface-container-high, rgba(128, 128, 128, 0.12));
+        --m3-surface-highest: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.16));
+        --m3-on-surface: var(--md-sys-color-on-surface, var(--primary-text-color));
+        --m3-on-surface-variant: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        --m3-outline-variant: var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.22)));
+
+        /* Material 3 Accent Roles */
+        --m3-primary: var(--md-sys-color-primary, var(--primary-color, #03a9f4));
+        --m3-on-primary: var(--md-sys-color-on-primary, var(--text-primary-color, #fff));
+        --m3-primary-container: var(--md-sys-color-primary-container, color-mix(in srgb, var(--m3-primary) 18%, transparent));
+        --m3-on-primary-container: var(--md-sys-color-on-primary-container, var(--m3-primary));
+        --m3-secondary-container: var(--md-sys-color-secondary-container, color-mix(in srgb, var(--m3-primary) 14%, var(--m3-surface-high)));
+        --m3-on-secondary-container: var(--md-sys-color-on-secondary-container, var(--m3-on-surface));
+        --m3-tertiary: var(--md-sys-color-tertiary, #06b6d4);
+        --m3-tertiary-container: var(--md-sys-color-tertiary-container, color-mix(in srgb, var(--m3-tertiary) 18%, transparent));
+        --m3-on-tertiary-container: var(--md-sys-color-on-tertiary-container, var(--m3-tertiary));
+        --m3-error: var(--md-sys-color-error, var(--error-color, #dc2626));
+        --m3-error-container: var(--md-sys-color-error-container, color-mix(in srgb, var(--m3-error) 18%, transparent));
+        --m3-on-error-container: var(--md-sys-color-on-error-container, var(--m3-error));
+
+        /* Harmonized Semantic Vacuum & Dock Colors */
+        --m3-good: var(--success-color, #16a34a);
+        --m3-warn: var(--warning-color, #d97706);
+        --m3-danger: var(--error-color, #dc2626);
+        --m3-info: var(--info-color, #0284c7);
+        --m3-dock: #06b6d4;
+
+        /* Material 3 Expressive Shape Scale */
+        --m3-radius-card: var(--ha-card-border-radius, var(--md-sys-shape-corner-extra-large, 28px));
+        --m3-radius-inner: clamp(16px, calc(var(--ha-card-border-radius, 28px) - 8px), 20px);
+        --m3-radius-lg: var(--md-sys-shape-corner-large, 16px);
+        --m3-radius-md: var(--md-sys-shape-corner-medium, 12px);
+        --m3-radius-sm: var(--md-sys-shape-corner-small, 8px);
+        --m3-radius-full: var(--md-sys-shape-corner-full, 9999px);
+
+        /* Material 3 Expressive Spring Motion */
+        --m3-spatial-fast: var(--md-sys-motion-expressive-spatial-fast, 350ms cubic-bezier(0.42, 1.67, 0.21, 0.90));
+        --m3-spatial-default: var(--md-sys-motion-expressive-spatial-default, 500ms cubic-bezier(0.38, 1.21, 0.22, 1.00));
+        --m3-effects-fast: var(--md-sys-motion-expressive-effects-fast, 150ms cubic-bezier(0.31, 0.94, 0.34, 1.00));
+        --m3-effects-default: var(--md-sys-motion-expressive-effects-default, 200ms cubic-bezier(0.34, 0.80, 0.34, 1.00));
+
+        /* State Layers & Focus */
+        --m3-state-hover: color-mix(in srgb, var(--m3-on-surface) 8%, transparent);
+        --m3-state-press: color-mix(in srgb, var(--m3-on-surface) 12%, transparent);
+        --m3-focus-ring: var(--wa-focus-ring, 3px solid var(--md-sys-color-secondary, var(--m3-primary)));
+      }
+
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      .vac-summary-strip:focus-visible,
+      .unit-tile-card:focus-visible,
+      .diag-row:focus-visible,
+      .drying-badge:focus-visible {
+        outline: var(--m3-focus-ring);
+        outline-offset: 2px;
       }
 
       ha-card.container,
       ha-card {
-        border-radius: var(--ha-card-border-radius, 12px);
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0, 0, 0, 0.1));
-        color: var(--primary-text-color);
+        border-radius: var(--m3-radius-card);
+        background: var(--ha-card-background, var(--m3-surface-low));
+        box-shadow: var(--ha-card-box-shadow, var(--md-sys-elevation-level1, 0 2px 4px rgba(0, 0, 0, 0.1)));
+        color: var(--m3-on-surface);
         position: relative;
         overflow: hidden;
         box-sizing: border-box;
@@ -2760,20 +2848,20 @@ class PassableVacuumCard extends LitElement {
         top: 18px;
         left: 50%;
         transform: translateX(-50%) translateY(-14px);
-        background: var(--primary-text-color);
-        color: var(--card-background-color, #fff);
+        background: var(--m3-on-surface);
+        color: var(--m3-surface-low);
         padding: 8px 16px;
-        border-radius: 999px;
+        border-radius: var(--m3-radius-full);
         font-size: 12.5px;
         font-weight: 700;
         pointer-events: none;
         opacity: 0;
-        transition: all 0.25s ease;
+        transition: opacity var(--m3-effects-default), transform var(--m3-spatial-fast);
         z-index: 10005;
         display: flex;
         align-items: center;
         gap: 6px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+        box-shadow: var(--md-sys-elevation-level3, 0 8px 24px rgba(0, 0, 0, 0.28));
       }
       .toast.show {
         opacity: 1;
@@ -2786,7 +2874,7 @@ class PassableVacuumCard extends LitElement {
         justify-content: space-between;
         align-items: flex-end;
         gap: 10px;
-        border-bottom: 1px solid var(--divider-color, #e0e0e0);
+        border-bottom: 1px solid var(--m3-outline-variant);
         margin-bottom: 12px;
       }
       .header-left {
@@ -2795,16 +2883,20 @@ class PassableVacuumCard extends LitElement {
         min-width: 0;
       }
       .title {
-        font-size: 24px;
-        font-weight: 500;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-emphasized-headline-small-size, 22px);
+        font-weight: var(--md-sys-typescale-emphasized-headline-small-weight, 600);
+        line-height: var(--md-sys-typescale-headline-small-line-height, 28px);
+        letter-spacing: var(--md-sys-typescale-headline-small-tracking, -0.01em);
         margin: 0;
-        letter-spacing: -0.01em;
         display: flex;
         align-items: center;
+        color: var(--m3-on-surface);
       }
       .subtitle {
-        color: var(--secondary-text-color, #757575);
-        font-size: 14px;
+        color: var(--m3-on-surface-variant);
+        font-size: var(--md-sys-typescale-body-medium-size, 14px);
+        line-height: var(--md-sys-typescale-body-medium-line-height, 20px);
         margin: 4px 0 0;
       }
       .header-right {
@@ -2816,15 +2908,15 @@ class PassableVacuumCard extends LitElement {
       .status-chip {
         font-size: 11px;
         font-weight: 700;
-        padding: 3px 9px;
-        border-radius: 999px;
+        padding: 3px 10px;
+        border-radius: var(--m3-radius-full);
         text-transform: uppercase;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.14));
-        color: var(--secondary-text-color);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
       }
       .status-chip.active {
-        background: rgba(14, 165, 233, 0.16);
-        color: #0284c7;
+        background: color-mix(in srgb, var(--m3-info) 16%, transparent);
+        color: var(--m3-info);
       }
 
       .card-content {
@@ -2846,29 +2938,37 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 7px 12px;
-        min-height: 36px;
-        border-radius: 12px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.1));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        padding: 8px 12px;
+        min-height: 40px;
+        border-radius: var(--m3-radius-inner);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         cursor: pointer;
         box-sizing: border-box;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .vac-summary-strip:hover {
+        background: color-mix(in srgb, var(--m3-surface) 92%, var(--m3-on-surface));
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
+      }
+      .vac-summary-strip:active {
+        transform: scale(0.99);
       }
       .vac-summary-strip.active {
-        background: rgba(14, 165, 233, 0.1);
-        border-color: rgba(14, 165, 233, 0.36);
+        background: color-mix(in srgb, var(--m3-info) 12%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-info) 36%, transparent);
       }
       .vac-summary-strip.dock {
-        background: rgba(6, 182, 212, 0.1);
-        border-color: rgba(6, 182, 212, 0.35);
+        background: color-mix(in srgb, var(--m3-dock) 12%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-dock) 36%, transparent);
       }
       .vac-summary-strip.warning {
-        background: rgba(245, 158, 11, 0.1);
-        border-color: rgba(245, 158, 11, 0.36);
+        background: color-mix(in srgb, var(--m3-warn) 12%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-warn) 38%, transparent);
       }
       .vac-summary-strip.danger {
-        background: rgba(239, 68, 68, 0.12);
-        border-color: rgba(239, 68, 68, 0.45);
+        background: color-mix(in srgb, var(--m3-danger) 12%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-danger) 45%, transparent);
       }
       .summary-strip-left {
         display: flex;
@@ -2887,26 +2987,27 @@ class PassableVacuumCard extends LitElement {
       .summary-status-dot {
         width: 8px;
         height: 8px;
-        border-radius: 50%;
+        border-radius: var(--m3-radius-full);
         flex-shrink: 0;
-        background: #22c55e;
+        background: var(--m3-good);
       }
       .summary-status-dot.active {
-        background: #0284c7;
-        box-shadow: 0 0 7px rgba(2, 132, 199, 0.7);
+        background: var(--m3-info);
+        box-shadow: 0 0 7px color-mix(in srgb, var(--m3-info) 65%, transparent);
       }
       .summary-status-dot.dock {
-        background: #06b6d4;
+        background: var(--m3-dock);
       }
       .summary-status-dot.warning {
-        background: #f59e0b;
+        background: var(--m3-warn);
       }
       .summary-status-dot.danger {
-        background: #ef4444;
+        background: var(--m3-danger);
       }
       .summary-status-label {
         font-size: 13.5px;
         font-weight: 700;
+        color: var(--m3-on-surface);
         overflow: hidden;
         text-overflow: ellipsis;
       }
@@ -2917,53 +3018,74 @@ class PassableVacuumCard extends LitElement {
       .summary-meta-pill {
         font-size: 12px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
+        font-variant-numeric: tabular-nums;
       }
       .strip-circle-btn {
-        width: 28px;
-        height: 28px;
-        border-radius: 50%;
+        width: 34px;
+        height: 34px;
+        border-radius: var(--m3-radius-full);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.1));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        color: var(--primary-text-color);
+        background: var(--m3-surface-highest);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        color: var(--m3-on-surface);
         cursor: pointer;
         padding: 0;
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .strip-circle-btn:hover {
+        border-color: var(--m3-primary);
+        background: color-mix(in srgb, var(--m3-surface-highest) 88%, var(--m3-on-surface));
+      }
+      .strip-circle-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.92);
       }
       .strip-circle-btn.active {
-        background: var(--primary-color, #0284c7);
-        border-color: var(--primary-color, #0284c7);
-        color: var(--text-primary-color, #fff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
 
       /* SUMMARY TILE */
       .unit-tile-card {
         position: relative;
         overflow: hidden;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        border-radius: 14px;
-        padding: 11px 13px 13px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+        border-radius: var(--m3-radius-inner);
+        padding: 12px 13px 13px;
         display: flex;
         flex-direction: column;
         gap: 8px;
         cursor: pointer;
+        transition: background var(--m3-effects-default), border-color var(--m3-effects-fast), box-shadow var(--m3-effects-default), transform var(--m3-spatial-fast);
+      }
+      .unit-tile-card:hover {
+        border-color: color-mix(in srgb, var(--m3-primary) 42%, transparent);
+        box-shadow: var(--md-sys-elevation-level2, 0 3px 10px rgba(0, 0, 0, 0.1));
+      }
+      .unit-tile-card:active {
+        transform: scale(0.992);
       }
       .unit-tile-card.state-active {
-        background: rgba(14, 165, 233, 0.09);
-        border-color: rgba(14, 165, 233, 0.42);
+        background: color-mix(in srgb, var(--m3-info) 10%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-info) 42%, transparent);
       }
       .unit-tile-card.state-dock {
-        background: rgba(6, 182, 212, 0.08);
-        border-color: rgba(6, 182, 212, 0.36);
+        background: color-mix(in srgb, var(--m3-dock) 10%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-dock) 36%, transparent);
       }
       .unit-tile-card.state-warning {
-        border-color: rgba(245, 158, 11, 0.42);
+        background: color-mix(in srgb, var(--m3-warn) 10%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-warn) 44%, transparent);
       }
       .unit-tile-card.state-danger {
-        border-color: rgba(239, 68, 68, 0.5);
+        background: color-mix(in srgb, var(--m3-danger) 10%, var(--m3-surface));
+        border-color: color-mix(in srgb, var(--m3-danger) 50%, transparent);
       }
       .unit-tile-header {
         display: flex;
@@ -2981,18 +3103,18 @@ class PassableVacuumCard extends LitElement {
       .model-thumb-box {
         width: 44px;
         height: 44px;
-        border-radius: 11px;
+        border-radius: var(--m3-radius-md);
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+        background: var(--m3-surface-highest);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
         flex-shrink: 0;
       }
       .model-thumb-box.compact {
         width: 38px;
         height: 38px;
-        border-radius: 10px;
+        border-radius: var(--m3-radius-md);
       }
       .unit-title-stack {
         display: flex;
@@ -3008,9 +3130,11 @@ class PassableVacuumCard extends LitElement {
         gap: 5px;
       }
       .unit-title {
-        font-size: 16px;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-title-medium-size, 16px);
         font-weight: 700;
         margin: 0;
+        color: var(--m3-on-surface);
       }
       .unit-subtitle-row {
         display: flex;
@@ -3018,7 +3142,7 @@ class PassableVacuumCard extends LitElement {
         gap: 6px;
         font-size: 12.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         min-width: 0;
       }
       .sub-truncate {
@@ -3030,16 +3154,27 @@ class PassableVacuumCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 2px;
-        padding: 2px 7px;
-        border-radius: 999px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.12));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        color: var(--primary-text-color);
+        padding: 3px 9px;
+        min-height: 26px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
         flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .inline-tray-btn:hover {
+        border-color: var(--m3-primary);
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
+      }
+      .inline-tray-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .inline-tray-btn ha-icon { --mdc-icon-size: 14px; }
       .unit-primary-right {
@@ -3047,15 +3182,17 @@ class PassableVacuumCard extends LitElement {
         flex-shrink: 0;
       }
       .unit-primary-val {
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
         font-size: 24px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
         line-height: 1.05;
+        color: var(--m3-on-surface);
       }
       .unit-primary-sub {
         font-size: 12px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       .summary-rings-pair {
@@ -3088,11 +3225,12 @@ class PassableVacuumCard extends LitElement {
         font-size: 10.5px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface);
       }
       .summary-ring-label {
         font-size: 10px;
         font-weight: 700;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
 
       .unit-telemetry-tray {
@@ -3100,42 +3238,53 @@ class PassableVacuumCard extends LitElement {
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
         padding-top: 8px;
-        border-top: 1px dashed var(--divider-color, rgba(128, 128, 128, 0.25));
+        border-top: 1px dashed var(--m3-outline-variant);
       }
       .telemetry-mini-card {
         display: flex;
         flex-direction: column;
         gap: 1px;
-        padding: 6px 8px;
-        border-radius: 10px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        padding: 7px 9px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
       }
       .t-mini-label {
         font-size: 10.5px;
         font-weight: 700;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         text-transform: uppercase;
       }
       .t-mini-val {
         font-size: 12.5px;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        color: var(--m3-on-surface);
       }
       .tray-action-btn {
-        padding: 6px 10px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        padding: 7px 12px;
+        min-height: 34px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .tray-action-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .tray-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .tray-action-btn.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
 
       .tile-hairline {
@@ -3143,13 +3292,31 @@ class PassableVacuumCard extends LitElement {
         left: 0;
         right: 0;
         bottom: 0;
-        height: 2.5px;
-        background: rgba(148, 163, 184, 0.18);
+        height: 4px;
+        background: var(--m3-surface-highest);
       }
       .tile-hairline-fill {
         height: 100%;
+        position: relative;
+        overflow: hidden;
         border-radius: 0 2px 0 0;
         transition: width 0.4s ease;
+      }
+      .tile-hairline-fill.shimmer::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          transparent 0%,
+          rgba(255, 255, 255, 0.65) 50%,
+          transparent 100%
+        );
+        animation: vacuum-shimmer 1.8s infinite linear;
+      }
+      @keyframes vacuum-shimmer {
+        0% { transform: translateX(-100%); }
+        100% { transform: translateX(200%); }
       }
 
       .vac-footer-strip {
@@ -3170,47 +3337,66 @@ class PassableVacuumCard extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 4px;
-        padding: 4px 10px;
-        border-radius: 999px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--primary-text-color);
+        padding: 5px 11px;
+        min-height: 32px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .footer-chip:hover {
+        border-color: var(--m3-primary);
+        background: var(--m3-surface-high);
+      }
+      .footer-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .footer-command-link {
         background: none;
         border: none;
-        color: var(--primary-color, #03a9f4);
+        padding: 6px 8px;
+        border-radius: var(--m3-radius-full);
+        color: var(--m3-primary);
         font-family: inherit;
         font-size: 12.5px;
         font-weight: 700;
         cursor: pointer;
+        transition: background var(--m3-effects-fast), transform var(--m3-spatial-fast);
+      }
+      .footer-command-link:hover {
+        background: var(--m3-state-hover);
+      }
+      .footer-command-link:active {
+        transform: scale(0.96);
       }
 
       .zone-inline-chip {
         display: inline-flex;
         align-items: center;
-        padding: 2px 7px;
-        border-radius: 999px;
+        padding: 2px 8px;
+        border-radius: var(--m3-radius-full);
         font-size: 10.5px;
         font-weight: 700;
       }
-      .zone-inline-chip.good { background: rgba(34, 197, 94, 0.16); color: #16a34a; }
-      .zone-inline-chip.info { background: rgba(14, 165, 233, 0.16); color: #0284c7; }
-      .zone-inline-chip.warning { background: rgba(245, 158, 11, 0.18); color: #d97706; }
-      .zone-inline-chip.danger { background: rgba(239, 68, 68, 0.18); color: #ef4444; }
-      .zone-inline-chip.neutral { background: rgba(128, 128, 128, 0.15); color: var(--secondary-text-color); }
+      .zone-inline-chip.good { background: color-mix(in srgb, var(--m3-good) 16%, transparent); color: var(--m3-good); }
+      .zone-inline-chip.info { background: color-mix(in srgb, var(--m3-info) 16%, transparent); color: var(--m3-info); }
+      .zone-inline-chip.warning { background: color-mix(in srgb, var(--m3-warn) 18%, transparent); color: var(--m3-warn); }
+      .zone-inline-chip.danger { background: color-mix(in srgb, var(--m3-danger) 18%, transparent); color: var(--m3-danger); }
+      .zone-inline-chip.neutral { background: var(--m3-surface-highest); color: var(--m3-on-surface-variant); }
 
       /* TABS */
       .popup-tabs {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.12));
+        background: var(--m3-surface);
         padding: 4px;
-        border-radius: 14px;
+        border-radius: var(--m3-radius-lg);
         gap: 4px;
       }
       .popup-tab {
@@ -3219,21 +3405,32 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         justify-content: center;
         gap: 3px;
-        padding: 7px 4px;
-        border-radius: 10px;
+        min-height: 40px;
+        padding: 7px 6px;
+        border-radius: var(--m3-radius-md);
         background: transparent;
         border: none;
         font-family: inherit;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-size: 11.5px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .popup-tab:hover:not(.active-tab) {
+        background: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .popup-tab:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.96);
       }
       .popup-tab ha-icon { --mdc-icon-size: 16px; }
       .popup-tab.active-tab {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         font-weight: 700;
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.2));
       }
 
       .view-container {
@@ -3256,9 +3453,9 @@ class PassableVacuumCard extends LitElement {
 
       /* MAP */
       .map-box {
-        background: var(--secondary-background-color, #0f172a);
-        border-radius: 18px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
+        background: var(--m3-surface);
+        border-radius: var(--m3-radius-lg);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
         position: relative;
         overflow: hidden;
         display: flex;
@@ -3288,52 +3485,72 @@ class PassableVacuumCard extends LitElement {
       .map-modes-group {
         display: flex;
         flex-direction: column;
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        border-radius: 20px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         padding: 3px;
         gap: 3px;
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.16));
       }
       .map-mode-btn {
         background: transparent;
         border: none;
-        border-radius: 50%;
-        width: 34px;
-        height: 34px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        color: var(--primary-text-color);
-      }
-      .map-mode-btn ha-icon { --mdc-icon-size: 18px; }
-      .map-mode-btn.active {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
-      }
-      .map-btn {
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        border-radius: 10px;
+        border-radius: var(--m3-radius-full);
         width: 36px;
         height: 36px;
         display: flex;
         align-items: center;
         justify-content: center;
         cursor: pointer;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .map-mode-btn:hover:not(.active) {
+        background: var(--m3-state-hover);
+      }
+      .map-mode-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.92);
+      }
+      .map-mode-btn ha-icon { --mdc-icon-size: 18px; }
+      .map-mode-btn.active {
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
+      }
+      .map-btn {
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-md);
+        width: 38px;
+        height: 38px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        color: var(--m3-on-surface);
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.16));
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .map-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .map-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.92);
       }
       .map-btn ha-icon { --mdc-icon-size: 18px; }
       .map-btn.active {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
       .repeat-btn {
         width: auto;
-        padding: 0 10px;
+        padding: 0 11px;
         gap: 4px;
         font-size: 12px;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
       }
 
       .floor-switcher-pill {
@@ -3343,28 +3560,38 @@ class PassableVacuumCard extends LitElement {
         transform: translateX(-50%);
         z-index: 3;
         display: flex;
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        border-radius: 999px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         padding: 3px;
         gap: 2px;
+        box-shadow: var(--md-sys-elevation-level1, 0 2px 6px rgba(0, 0, 0, 0.16));
       }
       .floor-btn {
         display: inline-flex;
         align-items: center;
         border: none;
         background: transparent;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 999px;
+        padding: 5px 11px;
+        border-radius: var(--m3-radius-full);
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .floor-btn:hover:not(.active) {
+        color: var(--m3-on-surface);
+        background: var(--m3-state-hover);
+      }
+      .floor-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .floor-btn.active {
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
       }
 
       .map-transform {
@@ -3393,28 +3620,28 @@ class PassableVacuumCard extends LitElement {
         cursor: pointer;
       }
       .room-overlay.selected {
-        background: rgba(37, 99, 235, 0.38);
-        border: 1px solid rgba(37, 99, 235, 0.85);
+        background: color-mix(in srgb, var(--m3-primary) 35%, transparent);
+        border: 1px solid var(--m3-primary);
       }
       .room-check {
         position: absolute;
         top: 50%;
         left: 50%;
         transform: translate(-50%, -50%);
-        color: #fff;
+        color: var(--m3-on-primary);
         --mdc-icon-size: 20px;
       }
       .target-pin {
         position: absolute;
         transform: translate(-50%, -100%);
-        color: #ef4444;
+        color: var(--m3-danger);
         z-index: 2;
       }
       .target-pin ha-icon { --mdc-icon-size: 28px; }
       .custom-zone {
         position: absolute;
-        background: rgba(37, 99, 235, 0.2);
-        border: 2px dashed #2563eb;
+        background: color-mix(in srgb, var(--m3-primary) 20%, transparent);
+        border: 2px dashed var(--m3-primary);
         z-index: 1;
       }
       .zone-handle { position: absolute; touch-action: none; }
@@ -3433,9 +3660,9 @@ class PassableVacuumCard extends LitElement {
       .corner-dot {
         width: 8px;
         height: 8px;
-        background: #fff;
-        border-radius: 50%;
-        border: 2px solid #2563eb;
+        background: var(--m3-surface-low);
+        border-radius: var(--m3-radius-full);
+        border: 2px solid var(--m3-primary);
       }
 
       .battery-badge,
@@ -3445,28 +3672,35 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         align-items: center;
         gap: 5px;
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        padding: 5px 10px;
-        border-radius: 999px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        padding: 5px 11px;
+        border-radius: var(--m3-radius-full);
         font-size: 12px;
         font-weight: 700;
+        font-variant-numeric: tabular-nums;
         z-index: 2;
+        color: var(--m3-on-surface);
       }
       .battery-badge { left: 10px; }
       .drying-badge {
         right: 10px;
-        color: #0284c7;
+        color: var(--m3-info);
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast);
+      }
+      .drying-badge:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .selection-pill {
         position: absolute;
         bottom: 10px;
         left: 50%;
         transform: translateX(-50%);
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        border: 1px solid var(--primary-color, #3b82f6);
-        border-radius: 999px;
+        background: var(--m3-surface-high);
+        border: 1px solid var(--m3-primary);
+        border-radius: var(--m3-radius-full);
         padding: 5px 12px;
         z-index: 3;
         display: flex;
@@ -3474,14 +3708,20 @@ class PassableVacuumCard extends LitElement {
         gap: 6px;
         font-size: 12px;
         font-weight: 700;
+        color: var(--m3-on-surface);
       }
       .selection-pill button {
         background: none;
         border: none;
-        padding: 0;
+        padding: 4px;
+        border-radius: var(--m3-radius-full);
         display: flex;
         cursor: pointer;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
+      }
+      .selection-pill button:hover {
+        background: var(--m3-state-hover);
+        color: var(--m3-on-surface);
       }
 
       /* MAP CONTROLS */
@@ -3496,10 +3736,10 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: 10px;
-        padding: 7px 9px;
-        border-radius: 10px;
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
         font-size: 12.5px;
       }
       .select-row-label {
@@ -3508,6 +3748,7 @@ class PassableVacuumCard extends LitElement {
         gap: 7px;
         font-weight: 600;
         min-width: 0;
+        color: var(--m3-on-surface);
       }
       .select-wrap {
         position: relative;
@@ -3518,11 +3759,11 @@ class PassableVacuumCard extends LitElement {
       .passable-select {
         appearance: none;
         -webkit-appearance: none;
-        padding: 6px 28px 6px 10px;
-        border-radius: 9px;
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.22));
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.1));
-        color: var(--primary-text-color);
+        padding: 7px 28px 7px 11px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12.5px;
         font-weight: 700;
@@ -3534,7 +3775,7 @@ class PassableVacuumCard extends LitElement {
         position: absolute;
         right: 7px;
         pointer-events: none;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
         --mdc-icon-size: 16px;
       }
       .control-pill-row {
@@ -3543,25 +3784,33 @@ class PassableVacuumCard extends LitElement {
         justify-content: center;
         gap: 6px;
         flex-wrap: wrap;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        padding: 6px 10px;
-        border-radius: 999px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+        padding: 7px 10px;
+        border-radius: var(--m3-radius-full);
       }
       .control-btn {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.18));
-        border-radius: 999px;
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
         min-width: 42px;
         height: 42px;
-        padding: 0 10px;
+        padding: 0 11px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 4px;
         cursor: pointer;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
         font-family: inherit;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .control-btn:hover {
+        background: var(--m3-surface-highest);
+      }
+      .control-btn:active {
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.93);
       }
       .control-btn.dimmed { opacity: 0.45; }
       .control-btn ha-icon { --mdc-icon-size: 18px; }
@@ -3569,23 +3818,26 @@ class PassableVacuumCard extends LitElement {
       .main-play-btn {
         width: 48px;
         height: 48px;
-        border-radius: 50%;
-        background: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
         border: none;
         cursor: pointer;
         display: flex;
         align-items: center;
         justify-content: center;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), filter var(--m3-effects-fast);
       }
-      .main-play-btn.cleaning { background: #f59e0b; }
-      .main-play-btn.selection { background: #16a34a; }
+      .main-play-btn:hover { filter: brightness(1.06); }
+      .main-play-btn:active { border-radius: var(--m3-radius-lg); transform: scale(0.93); }
+      .main-play-btn.cleaning { background: var(--m3-warn); }
+      .main-play-btn.selection { background: var(--m3-good); }
 
       /* SECTION CARDS (CONTROLS & DOCK, SCHEDULE, HEALTH) */
       .passable-section-card {
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
-        border-radius: 16px;
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+        border-radius: var(--m3-radius-lg);
         padding: 12px 13px;
         display: flex;
         flex-direction: column;
@@ -3597,10 +3849,11 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
       }
       .passable-section-title {
-        font-size: 12px;
+        font-size: 11.5px;
         font-weight: 800;
         text-transform: uppercase;
-        letter-spacing: 0.04em;
+        letter-spacing: 0.05em;
+        color: var(--m3-on-surface-variant);
       }
       .dock-hero-row {
         display: flex;
@@ -3618,84 +3871,118 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         justify-content: center;
         gap: 5px;
-        padding: 8px 6px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        min-height: 38px;
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 12px;
         font-weight: 700;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .dock-action-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .dock-action-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .dock-action-btn ha-icon { --mdc-icon-size: 16px; }
       .dock-action-btn.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
       .dock-action-btn.warn {
-        border-color: rgba(239, 68, 68, 0.5);
-        color: #ef4444;
+        border-color: color-mix(in srgb, var(--m3-danger) 45%, transparent);
+        background: var(--m3-error-container);
+        color: var(--m3-on-error-container);
       }
 
       .chip-select-block { display: flex; flex-direction: column; gap: 5px; }
-      .chip-select-label { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); }
+      .chip-select-label { font-size: 12px; font-weight: 600; color: var(--m3-on-surface-variant); }
       .chip-select-row { display: flex; flex-wrap: wrap; gap: 6px; }
       .opt-chip {
         flex: 1;
         min-width: 65px;
-        padding: 6px 8px;
-        border-radius: 10px;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        min-height: 34px;
+        padding: 7px 10px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 11.5px;
         font-weight: 600;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .opt-chip:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .opt-chip:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .opt-chip.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
+        font-weight: 700;
       }
 
       .slider-control { display: flex; flex-direction: column; gap: 4px; }
-      .slider-header { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; }
-      .slider-val { color: var(--primary-color, #3b82f6); font-weight: 700; }
-      .p-range-input { width: 100%; accent-color: var(--primary-color, #3b82f6); }
+      .slider-header { display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 600; color: var(--m3-on-surface); }
+      .slider-val { color: var(--m3-primary); font-weight: 700; font-variant-numeric: tabular-nums; }
+      .p-range-input { width: 100%; accent-color: var(--m3-primary); }
 
       .drawer-row, .diag-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
-        padding: 7px 9px;
-        border-radius: 10px;
-        background: var(--card-background-color, rgba(128, 128, 128, 0.06));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
         font-size: 12.5px;
+        color: var(--m3-on-surface);
       }
-      .diag-row { cursor: pointer; }
+      .diag-row {
+        cursor: pointer;
+        transition: background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .diag-row:hover {
+        background: var(--m3-surface-highest);
+        border-color: var(--m3-primary);
+      }
       .diag-list { display: flex; flex-direction: column; gap: 6px; }
       .row-text-stack { display: flex; flex-direction: column; gap: 2px; }
-      .row-text-stack span { font-size: 11px; color: var(--secondary-text-color); }
+      .row-text-stack span { font-size: 11px; color: var(--m3-on-surface-variant); }
       .switch-pill {
-        border: 1px solid var(--divider-color);
-        padding: 4px 12px;
-        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        padding: 5px 13px;
+        min-height: 30px;
+        border-radius: var(--m3-radius-full);
         font-family: inherit;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
-        background: var(--secondary-background-color);
-        color: var(--secondary-text-color);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface-variant);
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .switch-pill:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
       }
       .switch-pill.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
 
       .schedule-routine-block {
@@ -3703,7 +3990,7 @@ class PassableVacuumCard extends LitElement {
         flex-direction: column;
         gap: 8px;
         padding-top: 8px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        border-top: 1px solid var(--m3-outline-variant);
       }
       .schedule-routine-header {
         display: flex;
@@ -3711,23 +3998,32 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         font-size: 13px;
         font-weight: 700;
+        color: var(--m3-on-surface);
       }
       .days-row { display: flex; justify-content: space-between; gap: 4px; }
       .day-btn {
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        width: 36px;
+        height: 36px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
         font-weight: 700;
         font-size: 13px;
         cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .day-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .day-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.92);
       }
       .day-btn.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
       .dnd-times-row {
         display: grid;
@@ -3740,14 +4036,14 @@ class PassableVacuumCard extends LitElement {
         gap: 3px;
         font-size: 11.5px;
         font-weight: 600;
-        color: var(--secondary-text-color);
+        color: var(--m3-on-surface-variant);
       }
       .time-field input {
-        padding: 6px 8px;
-        border-radius: 8px;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        padding: 7px 9px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
         font-family: inherit;
       }
 
@@ -3760,80 +4056,118 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 2px;
-        padding: 8px 10px;
-        border-radius: 12px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.16));
+        padding: 9px 10px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
       }
-      .kpi-lbl { font-size: 10.5px; font-weight: 700; color: var(--secondary-text-color); text-transform: uppercase; }
-      .kpi-num { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .kpi-lbl { font-size: 10.5px; font-weight: 700; color: var(--m3-on-surface-variant); text-transform: uppercase; }
+      .kpi-num { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--m3-on-surface); }
 
       .consumable-item { display: flex; flex-direction: column; gap: 5px; }
       .consumable-top { display: flex; justify-content: space-between; align-items: center; }
-      .consumable-lbl { font-size: 13px; font-weight: 600; }
+      .consumable-lbl { font-size: 13px; font-weight: 600; color: var(--m3-on-surface); }
       .consumable-right { display: flex; align-items: center; gap: 8px; }
-      .consumable-hrs { font-size: 12.5px; font-weight: 700; }
+      .consumable-hrs { font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
       .progress-bg {
         width: 100%;
-        height: 7px;
-        border-radius: 999px;
-        background: var(--divider-color, rgba(128, 128, 128, 0.2));
+        height: 8px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-highest);
         overflow: hidden;
       }
-      .progress-fill { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
+      .progress-fill { height: 100%; border-radius: var(--m3-radius-full); transition: width 0.4s ease; }
       .reset-btn {
-        background: var(--card-background-color, #fff);
-        border: 1px solid var(--divider-color);
-        border-radius: 8px;
-        padding: 2px 8px;
+        background: var(--m3-surface-highest);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        border-radius: var(--m3-radius-full);
+        padding: 4px 10px;
+        min-height: 28px;
+        font-family: inherit;
         font-size: 11px;
         font-weight: 700;
         cursor: pointer;
-        color: var(--primary-text-color);
+        color: var(--m3-on-surface);
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
       }
-      .tone-good { color: #16a34a; }
-      .tone-danger { color: #ef4444; }
+      .reset-btn:hover {
+        background: var(--m3-primary-container);
+        color: var(--m3-on-primary-container);
+      }
+      .reset-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.95);
+      }
+      .tone-good { color: var(--m3-good); }
+      .tone-danger { color: var(--m3-danger); }
 
       /* LOCAL POPUPS & MODAL SHELL */
+      @keyframes ha-popup-backdrop-fade-in { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes ha-popup-backdrop-fade-out { from { opacity: 1; } to { opacity: 0; } }
+      @keyframes ha-popup-dialog-in {
+        from { opacity: 0; transform: translateY(20px) scale(0.96); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+      @keyframes ha-popup-dialog-out {
+        from { opacity: 1; transform: translateY(0) scale(1); }
+        to { opacity: 0; transform: translateY(12px) scale(0.97); }
+      }
+      @keyframes ha-popup-sheet-in {
+        from { transform: translateY(100%); opacity: 0.5; }
+        to { transform: translateY(0); opacity: 1; }
+      }
+      @keyframes ha-popup-sheet-out {
+        from { transform: translateY(0); opacity: 1; }
+        to { transform: translateY(100%); opacity: 0; }
+      }
+
       .local-overlay {
         position: absolute;
         inset: 0;
-        background: rgba(0, 0, 0, 0.45);
-        backdrop-filter: blur(2px);
+        background-color: var(--mdc-dialog-scrim-color, var(--dialog-backdrop-background, rgba(0, 0, 0, 0.32)));
+        backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
+        -webkit-backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
         z-index: 6;
         display: flex;
         align-items: flex-end;
         justify-content: center;
+        animation: ha-popup-backdrop-fade-in var(--m3-effects-default) forwards;
       }
       .local-sheet {
-        background: var(--ha-card-background, var(--card-background-color, #fff));
+        background-color: var(--ha-dialog-surface-background, var(--m3-surface-high));
+        color: var(--m3-on-surface);
         width: 100%;
         padding: 18px;
-        border-radius: 20px 20px 0 0;
+        border-radius: var(--ha-dialog-border-radius, 28px) var(--ha-dialog-border-radius, 28px) 0 0;
         max-height: 80%;
         overflow-y: auto;
+        box-shadow: var(--md-sys-elevation-level3, 0 16px 40px rgba(0, 0, 0, 0.35));
+        animation: ha-popup-sheet-in var(--m3-spatial-default) forwards;
       }
       .local-sheet-header {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         align-items: center;
+        gap: 10px;
         margin-bottom: 12px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--m3-outline-variant);
       }
-      .local-sheet-header h3 { margin: 0; font-size: 16px; font-weight: 700; }
-      .local-sheet-header button {
-        background: none;
-        border: none;
-        cursor: pointer;
-        color: var(--secondary-text-color);
+      .local-sheet-header h3 {
+        margin: 0;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-title-large-size, 1.15rem);
+        font-weight: var(--md-sys-typescale-emphasized-title-large-weight, 600);
+        color: var(--ha-dialog-header-title-color, var(--m3-on-surface));
       }
       .local-sheet-body { display: flex; flex-direction: column; gap: 6px; }
       .modal-opt-btn {
         width: 100%;
         padding: 12px 14px;
-        border-radius: 12px;
-        border: 1px solid var(--divider-color);
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.08));
-        color: var(--primary-text-color);
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+        background: var(--m3-surface);
+        color: var(--m3-on-surface);
         font-family: inherit;
         font-size: 14px;
         font-weight: 600;
@@ -3841,54 +4175,112 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         justify-content: space-between;
         align-items: center;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .modal-opt-btn:hover:not(.active) {
+        background: var(--m3-surface-highest);
+      }
+      .modal-opt-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.98);
       }
       .modal-opt-btn.active {
-        background: var(--primary-color, #3b82f6);
-        border-color: var(--primary-color, #3b82f6);
-        color: var(--text-primary-color, #ffffff);
+        background: var(--m3-primary);
+        border-color: transparent;
+        color: var(--m3-on-primary);
       }
 
       .popup-overlay.modal-shell {
         position: fixed;
         inset: 0;
-        background: var(--mdc-dialog-scrim-color, rgba(0, 0, 0, 0.45));
-        backdrop-filter: blur(3px);
+        background-color: var(--mdc-dialog-scrim-color, var(--dialog-backdrop-background, rgba(0, 0, 0, 0.32)));
+        backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
+        -webkit-backdrop-filter: var(--ha-dialog-scrim-backdrop-filter, var(--dialog-backdrop-filter, none));
         display: flex;
         align-items: center;
         justify-content: center;
         padding: 16px;
+        box-sizing: border-box;
+        overscroll-behavior: contain;
         z-index: 9999;
+        animation: ha-popup-backdrop-fade-in var(--m3-effects-default) forwards;
+        will-change: opacity;
+      }
+      .popup-overlay.modal-shell.closing {
+        animation: ha-popup-backdrop-fade-out var(--m3-effects-fast) forwards;
       }
       .popup-content.modal-shell-card {
-        background: var(--ha-card-background, var(--card-background-color, #fff));
-        color: var(--primary-text-color);
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        border-radius: 24px;
-        width: min(94vw, 540px);
-        max-height: 88vh;
-        padding: 14px 16px 16px;
+        background-color: var(--ha-dialog-surface-background, var(--m3-surface-high));
+        color: var(--m3-on-surface);
+        border: none;
+        border-radius: var(--ha-dialog-border-radius, var(--m3-radius-card));
+        width: 100%;
+        max-width: 540px;
+        max-height: 90vh;
+        padding: 16px 18px 20px;
         display: flex;
         flex-direction: column;
         gap: 10px;
-        box-shadow: 0 20px 48px rgba(0, 0, 0, 0.35);
+        box-shadow: var(--md-sys-elevation-level3, 0 16px 40px rgba(0, 0, 0, 0.35));
         box-sizing: border-box;
+        overscroll-behavior: contain;
+        touch-action: pan-y;
+        animation: ha-popup-dialog-in var(--m3-spatial-default) forwards;
+        will-change: transform, opacity;
+      }
+      .popup-content.modal-shell-card.closing {
+        animation: ha-popup-dialog-out var(--m3-effects-fast) forwards;
       }
       .drag-handle { display: none; }
-      .popup-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-      .popup-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-      .popup-title-stack h3 { margin: 0; font-size: 16px; font-weight: 700; }
-      .popup-header-sub { font-size: 12px; color: var(--secondary-text-color); }
+      .popup-header {
+        display: flex;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid var(--m3-outline-variant);
+        flex-shrink: 0;
+      }
+      .popup-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+      .popup-title-stack h3 {
+        margin: 0;
+        font-family: var(--ha-font-family-heading, var(--font-family, inherit));
+        font-size: var(--md-sys-typescale-title-large-size, 1.15rem);
+        font-weight: var(--md-sys-typescale-emphasized-title-large-weight, 600);
+        line-height: var(--md-sys-typescale-title-large-line-height, 1.3);
+        color: var(--ha-dialog-header-title-color, var(--m3-on-surface));
+      }
+      .popup-header-sub { font-size: 12px; color: var(--m3-on-surface-variant); font-variant-numeric: tabular-nums; }
       .close-button {
-        background: none;
+        background: transparent;
         border: none;
-        padding: 6px;
-        border-radius: 50%;
-        color: var(--primary-text-color);
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border-radius: var(--m3-radius-full);
+        color: var(--m3-on-surface-variant);
         cursor: pointer;
         display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
       }
+      .close-button:hover {
+        background-color: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .close-button:active {
+        background-color: var(--m3-state-press);
+        border-radius: var(--m3-radius-md);
+        transform: scale(0.92);
+      }
+      .close-button ha-icon { --mdc-icon-size: 20px; }
       .modal-scroll-area {
         overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        touch-action: pan-y;
         max-height: 66vh;
         display: flex;
         flex-direction: column;
@@ -3897,28 +4289,43 @@ class PassableVacuumCard extends LitElement {
       }
       .thin-scroll::-webkit-scrollbar { width: 5px; }
       .thin-scroll::-webkit-scrollbar-thumb {
-        background: rgba(148, 163, 184, 0.35);
-        border-radius: 999px;
+        background: color-mix(in srgb, var(--m3-on-surface-variant) 35%, transparent);
+        border-radius: var(--m3-radius-full);
       }
       .spin-icon { animation: spin-slow 2s linear infinite; }
       @keyframes spin-slow { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
       @media (max-width: 768px) {
-        .popup-overlay.modal-shell { align-items: flex-end; padding: 0; }
+        .popup-overlay.modal-shell { align-items: flex-end; padding: 0; overscroll-behavior: contain; }
         .popup-content.modal-shell-card {
           width: 100%;
           max-width: 100%;
-          border-radius: 24px 24px 0 0;
+          border-radius: var(--ha-dialog-border-radius, 28px) var(--ha-dialog-border-radius, 28px) 0 0;
           padding-bottom: max(24px, env(safe-area-inset-bottom, 24px));
+          animation: ha-popup-sheet-in var(--m3-spatial-default) forwards;
+        }
+        .popup-content.modal-shell-card.closing {
+          animation: ha-popup-sheet-out var(--m3-effects-fast) forwards;
         }
         .drag-handle {
           display: block;
-          width: 36px;
-          height: 5px;
-          background: var(--secondary-text-color, #888);
-          border-radius: 3px;
-          margin: -2px auto 4px;
-          opacity: 0.6;
+          width: 32px;
+          height: 4px;
+          background-color: var(--ha-bottom-sheet-handle-color, var(--m3-on-surface-variant));
+          border-radius: var(--m3-radius-full);
+          margin: -4px auto 12px auto;
+          opacity: 0.4;
+          flex-shrink: 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
         }
       }
     `;
@@ -4053,34 +4460,51 @@ class PassableVacuumCardEditor extends LitElement {
 
   static get styles() {
     return css`
-      .editor-container { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
-      .section-card {
-        border: 1px solid var(--divider-color, rgba(128, 128, 128, 0.2));
-        border-radius: 10px;
-        background: var(--secondary-background-color, rgba(128, 128, 128, 0.06));
+      :host {
+        font-family: var(--ha-font-family-body, var(--font-family, inherit));
+        --m3-surface: var(--md-sys-color-surface-container, rgba(128, 128, 128, 0.08));
+        --m3-surface-highest: var(--md-sys-color-surface-container-highest, rgba(128, 128, 128, 0.16));
+        --m3-on-surface: var(--md-sys-color-on-surface, var(--primary-text-color));
+        --m3-on-surface-variant: var(--md-sys-color-on-surface-variant, var(--secondary-text-color));
+        --m3-outline-variant: var(--md-sys-color-outline-variant, var(--divider-color, rgba(128, 128, 128, 0.22)));
+        --m3-primary: var(--md-sys-color-primary, var(--primary-color, #03a9f4));
+        --m3-radius-lg: var(--md-sys-shape-corner-large, 16px);
+        --m3-radius-sm: var(--md-sys-shape-corner-small, 8px);
+        --m3-focus-ring: var(--wa-focus-ring, 3px solid var(--md-sys-color-secondary, var(--m3-primary)));
       }
-      .section-header { padding: 11px 14px; font-weight: 700; font-size: 13px; cursor: pointer; }
+      select:focus-visible, summary:focus-visible { outline: var(--m3-focus-ring); outline-offset: 2px; }
+      .editor-container { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; color: var(--m3-on-surface); }
+      .section-card {
+        border: 1px solid var(--m3-outline-variant);
+        border-radius: var(--m3-radius-lg);
+        background: var(--m3-surface);
+        overflow: hidden;
+      }
+      .section-header { padding: 12px 14px; font-weight: 700; font-size: 13px; cursor: pointer; color: var(--m3-on-surface); }
       .section-content {
         padding: 12px 14px;
         display: flex;
         flex-direction: column;
         gap: 12px;
-        border-top: 1px solid var(--divider-color, rgba(128, 128, 128, 0.14));
+        border-top: 1px solid var(--m3-outline-variant);
       }
       .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
       .field-col { display: flex; flex-direction: column; gap: 4px; }
-      .field-label { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); }
+      .field-label { font-size: 12px; font-weight: 600; color: var(--m3-on-surface-variant); }
       .input-select {
-        padding: 8px 10px;
-        border-radius: 8px;
-        border: 1px solid var(--divider-color);
-        background: var(--card-background-color, #fff);
-        color: var(--primary-text-color);
+        padding: 9px 10px;
+        border-radius: var(--m3-radius-sm);
+        border: 1px solid var(--m3-outline-variant);
+        background: var(--m3-surface-highest);
+        color: var(--m3-on-surface);
         font-family: inherit;
       }
-      .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 500; }
-      .help-text { font-size: 12px; color: var(--secondary-text-color); margin: 0; }
+      .toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 500; color: var(--m3-on-surface); }
+      .help-text { font-size: 12px; color: var(--m3-on-surface-variant); margin: 0; }
       ha-entity-picker { display: block; width: 100%; }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+      }
     `;
   }
 }
