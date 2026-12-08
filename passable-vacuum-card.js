@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.2.1";
+const CARD_VERSION = "2.3.0";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -118,6 +118,8 @@ class PassableVacuumCard extends LitElement {
       entity: vacuumEntity,
       map_camera: mapCamera,
       display_mode: "full",
+      detail_mode: "expand",
+      alert_layout: "auto",
       layout: "hero",
       show_summary_strip: true,
       show_footer_strip: true,
@@ -223,9 +225,14 @@ class PassableVacuumCard extends LitElement {
       throw new Error("Invalid configuration.");
     }
     const displayMode = config.display_mode === "summary" ? "summary" : "full";
+    const detailMode = String(config.detail_mode || "expand").toLowerCase() === "popup" ? "popup" : "expand";
+    const rawAlertLayout = String(config.alert_layout || "auto").toLowerCase();
+    const alertLayout = ["auto", "strip", "compact", "badge"].includes(rawAlertLayout) ? rawAlertLayout : "auto";
     const defaultShowHeader = displayMode === "full";
     this.config = {
       display_mode: displayMode,
+      detail_mode: detailMode,
+      alert_layout: alertLayout,
       layout: config.layout === "rings" ? "rings" : "hero",
       show_header:
         config.show_header !== undefined
@@ -235,13 +242,24 @@ class PassableVacuumCard extends LitElement {
       show_footer_strip: config.show_footer_strip !== false,
       map_height: config.map_height || 380,
       ...config,
+      detail_mode: detailMode,
+      alert_layout: alertLayout,
     };
+    if (detailMode === "popup") {
+      this._trayExpanded = false;
+    }
     this._entityMap = null;
     this._cachedConfigRef = null;
     this._cachedStateCount = 0;
     if (this.hass) {
       this._ensureDiscovered();
     }
+  }
+
+  _resolveAlertLayout() {
+    const mode = String(this.config?.alert_layout || "auto").toLowerCase();
+    if (mode === "strip" || mode === "compact" || mode === "badge") return mode;
+    return this.config?.detail_mode === "popup" ? "compact" : "strip";
   }
 
   getCardSize() {
@@ -1279,7 +1297,7 @@ class PassableVacuumCard extends LitElement {
       this.hass?.states?.[this._entityMap.selectedMap]?.state !== this._pendingFloor
     ) {
       this._queuedFloorAction = () => this._cleanSelected(this.data?.mapData || mapData);
-      this._showToast(`Syncing ${this._pendingFloor} map — will start momentarily`);
+      this._showToast(`Syncing ${this._pendingFloor} map â€” will start momentarily`);
       return;
     }
     if (this._mapMode === "zones" && this._customZone) {
@@ -1371,8 +1389,8 @@ class PassableVacuumCard extends LitElement {
       : isDrying
       ? `Drying Mops (${formatDryingTime(data.dock.mopDryingTime?.state) || "Active"})`
       : data.isActivelyCharging
-      ? "Docked · Charging"
-      : "Docked · Ready";
+      ? "Docked Â· Charging"
+      : "Docked Â· Ready";
 
     if (hasVacError || hasDockError) tone = "danger";
     else if (isCleaning) tone = "active";
@@ -1381,7 +1399,7 @@ class PassableVacuumCard extends LitElement {
 
     const layout = c.layout === "rings" ? "rings" : "hero";
     const areaTxt = data.entities.cleaningArea?.state
-      ? `${parseFloat(data.entities.cleaningArea.state).toFixed(0)} m²`
+      ? `${parseFloat(data.entities.cleaningArea.state).toFixed(0)} mÂ²`
       : null;
     const timeTxt = formatDurationMins(data.entities.cleaningTime?.state);
     const minConsumablePct = data.consumables.reduce(
@@ -1419,7 +1437,7 @@ class PassableVacuumCard extends LitElement {
                 <div class="summary-strip-left">
                   <span class="summary-status-dot ${tone}"></span>
                   <span class="summary-status-label">${statusHeadline}</span>
-                  <span class="summary-sep">•</span>
+                  <span class="summary-sep">â€¢</span>
                   <span class="summary-meta-pill">${cleanModeLabel}</span>
                 </div>
                 <div class="summary-strip-right">
@@ -1458,86 +1476,133 @@ class PassableVacuumCard extends LitElement {
             `
           : ""}
 
-        <div
-          class="unit-tile-card ${tileTone}"
-          @click=${() => this._openModal("map")}
-          title="Tap to open Interactive Map & Controls"
-        >
-          <div class="unit-tile-header">
-            <div class="unit-tile-identity">
-              <div class="model-thumb-box">
-                ${this._renderQRevoRobotSvg(isCleaning, data.isCharging, isDrying, 36)}
-              </div>
-              <div class="unit-title-stack">
-                <div class="unit-title-row">
-                  <h3 class="unit-title">${data.vacuumName}</h3>
-                  ${data.activeFloor || data.settings.selectedMap
-                    ? html`<span class="zone-inline-chip neutral">${data.activeFloor || data.settings.selectedMap.state}</span>`
-                    : ""}
-                  ${isDrying ? html`<span class="zone-inline-chip info">Drying</span>` : ""}
-                  ${hasWaterWarn ? html`<span class="zone-inline-chip danger">Low Water</span>` : ""}
-                  ${overdueCount > 0
-                    ? html`<span class="zone-inline-chip warning">${overdueCount} Overdue</span>`
-                    : ""}
-                  ${data.settings.dndSwitch?.state === "on"
-                    ? html`<span class="zone-inline-chip neutral">DND</span>`
-                    : ""}
-                </div>
-                <div class="unit-subtitle-row">
-                  <span class="sub-truncate">
-                    ${isCleaning && progressPct > 0
-                      ? `${progressPct}% done • ${roomName || "Cleaning"}`
-                      : data.entities.lastCleanEnd
-                      ? `Last: ${formatRelativeTime(data.entities.lastCleanEnd.state)}${areaTxt ? ` · ${areaTxt}` : ""}`
-                      : cleanModeLabel}
-                  </span>
-                  <span class="summary-sep">•</span>
-                  <button
-                    type="button"
-                    class="inline-tray-btn ${this._trayExpanded ? "open" : ""}"
-                    @click=${(e) => {
-                      e.stopPropagation();
-                      this._fireHaptic("light");
-                      this._trayExpanded = !this._trayExpanded;
-                    }}
-                  >
-                    <span>Details</span>
-                    <ha-icon icon="${this._trayExpanded ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon>
-                  </button>
-                </div>
-              </div>
-            </div>
+        ${(() => {
+          const isPopupDetail = this.config?.detail_mode === "popup";
+          const alertLayout = this._resolveAlertLayout();
+          const vacChips = [];
+          const floorMapLabel = data.activeFloor || data.settings.selectedMap?.state;
+          if (floorMapLabel) {
+            vacChips.push({ severity: 0, cls: "neutral", label: floorMapLabel, shortLabel: floorMapLabel });
+          }
+          if (isDrying) {
+            vacChips.push({ severity: 1, cls: "info", label: "Drying", shortLabel: "Dry" });
+          }
+          if (hasWaterWarn) {
+            vacChips.push({ severity: 3, cls: "danger", label: "Low Water", shortLabel: "Water" });
+          }
+          if (overdueCount > 0) {
+            vacChips.push({ severity: 2, cls: "warning", label: `${overdueCount} Overdue`, shortLabel: `${overdueCount} Due` });
+          }
+          if (data.settings.dndSwitch?.state === "on") {
+            vacChips.push({ severity: 0, cls: "neutral", label: "DND", shortLabel: "DND" });
+          }
+          vacChips.sort((a, b) => b.severity - a.severity);
+          const topChip = vacChips[0] || null;
+          const badgeTarget = vacChips.filter((ch) => ch.severity >= 1);
+          const badgeTop = badgeTarget[0] || null;
+          const badgeCls = badgeTop
+            ? (badgeTop.cls === "danger" ? "danger" : (badgeTop.cls === "warning" ? "warning" : "info"))
+            : "neutral";
+          const badgeTitle = vacChips.map((ch) => ch.label).join(" â€¢ ");
+          const badgeText = badgeTarget.length > 1 ? String(badgeTarget.length) : "!";
 
-            ${layout === "rings"
-              ? html`
-                  <div class="summary-rings-pair">
-                    ${this._renderRingMiniGauge(
-                      data.batteryLevel,
-                      `${data.batteryLevel}%`,
-                      "Battery",
-                      data.batteryLevel <= 20 ? "#ef4444" : "#16a34a"
-                    )}
-                    ${this._renderRingMiniGauge(
-                      isCleaning && progressPct > 0 ? progressPct : minConsumablePct,
-                      `${Math.round(isCleaning && progressPct > 0 ? progressPct : minConsumablePct)}%`,
-                      isCleaning ? "Done" : "Care",
-                      isCleaning ? "#0284c7" : minConsumablePct < 20 ? "#f59e0b" : "#16a34a"
-                    )}
+          return html`
+            <div
+              class="unit-tile-card ${tileTone}"
+              @click=${() => this._openModal("map")}
+              title="Tap to open Interactive Map & Controls"
+            >
+              <div class="unit-tile-header">
+                <div class="unit-tile-identity">
+                  <div class="model-thumb-box">
+                    ${this._renderQRevoRobotSvg(isCleaning, data.isCharging, isDrying, 36)}
+                    ${badgeTop && alertLayout === "badge"
+                      ? html`<span class="icon-corner-badge ${badgeCls}" title="${badgeTitle}">${badgeText}</span>`
+                      : badgeTop && alertLayout === "compact"
+                      ? html`<span class="icon-corner-badge narrow-fallback ${badgeCls}" title="${badgeTitle}">${badgeText}</span>`
+                      : ""}
                   </div>
-                `
-              : html`
-                  <div class="unit-primary-right">
-                    <div class="unit-primary-val">
-                      ${isCleaning && progressPct > 0 ? `${progressPct}%` : `${data.batteryLevel}%`}
+                  <div class="unit-title-stack">
+                    <div class="unit-title-row">
+                      <h3 class="unit-title">${data.vacuumName}</h3>
+                      ${alertLayout === "compact" && topChip
+                        ? html`
+                            <span class="zone-inline-chip ${topChip.cls} compact-inline" title="${topChip.label}">
+                              ${topChip.shortLabel || topChip.label}
+                            </span>
+                            ${vacChips.length > 1
+                              ? html`<span class="zone-inline-chip neutral compact-inline" title="${badgeTitle}">+${vacChips.length - 1}</span>`
+                              : ""}
+                          `
+                        : ""}
                     </div>
-                    <div class="unit-primary-sub">
-                      ${areaTxt ? `${areaTxt} · ${timeTxt}` : formatSettingName(data.attributes.fan_speed || "max")}
+                    <div class="unit-subtitle-row">
+                      <span class="sub-truncate">
+                        ${isCleaning && progressPct > 0
+                          ? `${progressPct}% done â€¢ ${roomName || "Cleaning"}`
+                          : data.entities.lastCleanEnd
+                          ? `Last: ${formatRelativeTime(data.entities.lastCleanEnd.state)}${areaTxt ? ` Â· ${areaTxt}` : ""}`
+                          : cleanModeLabel}
+                      </span>
+                      <span class="summary-sep">â€¢</span>
+                      <button
+                        type="button"
+                        class="inline-tray-btn ${!isPopupDetail && this._trayExpanded ? "open" : ""}"
+                        @click=${(e) => {
+                          e.stopPropagation();
+                          this._fireHaptic("light");
+                          if (isPopupDetail) {
+                            this._openModal("overview");
+                          } else {
+                            this._trayExpanded = !this._trayExpanded;
+                          }
+                        }}
+                      >
+                        <span>Details</span>
+                        <ha-icon icon="${isPopupDetail ? "mdi:chevron-right" : (this._trayExpanded ? "mdi:chevron-up" : "mdi:chevron-down")}"></ha-icon>
+                      </button>
                     </div>
                   </div>
-                `}
-          </div>
+                </div>
 
-          ${this._trayExpanded
+                ${layout === "rings"
+                  ? html`
+                      <div class="summary-rings-pair">
+                        ${this._renderRingMiniGauge(
+                          data.batteryLevel,
+                          `${data.batteryLevel}%`,
+                          "Battery",
+                          data.batteryLevel <= 20 ? "#ef4444" : "#16a34a"
+                        )}
+                        ${this._renderRingMiniGauge(
+                          isCleaning && progressPct > 0 ? progressPct : minConsumablePct,
+                          `${Math.round(isCleaning && progressPct > 0 ? progressPct : minConsumablePct)}%`,
+                          isCleaning ? "Done" : "Care",
+                          isCleaning ? "#0284c7" : minConsumablePct < 20 ? "#f59e0b" : "#16a34a"
+                        )}
+                      </div>
+                    `
+                  : html`
+                      <div class="unit-primary-right">
+                        <div class="unit-primary-val">
+                          ${isCleaning && progressPct > 0 ? `${progressPct}%` : `${data.batteryLevel}%`}
+                        </div>
+                        <div class="unit-primary-sub">
+                          ${areaTxt ? `${areaTxt} Â· ${timeTxt}` : formatSettingName(data.attributes.fan_speed || "max")}
+                        </div>
+                      </div>
+                    `}
+              </div>
+
+              ${alertLayout === "strip" && vacChips.length > 0
+                ? html`
+                    <div class="unit-alert-strip" @click=${(e) => e.stopPropagation()}>
+                      ${vacChips.map((ch) => html`<span class="zone-inline-chip ${ch.cls}" title="${ch.label}">${ch.label}</span>`)}
+                    </div>
+                  `
+                : ""}
+
+              ${!isPopupDetail && this._trayExpanded
             ? html`
                 <div class="unit-telemetry-tray" @click=${(e) => e.stopPropagation()}>
                   <div class="telemetry-mini-card">
@@ -1597,7 +1662,8 @@ class PassableVacuumCard extends LitElement {
             ></div>
             <div class="tile-hairline-rest"></div>
           </div>
-        </div>
+        </div>`;
+        })()}
 
         ${c.show_footer_strip !== false
           ? html`
@@ -1635,7 +1701,7 @@ class PassableVacuumCard extends LitElement {
                   @click=${(e) => this._openModal("map", e)}
                 >
                   <ha-ripple></ha-ripple>
-                  Command Center →
+                  Command Center â†’
                 </button>
               </div>
             `
@@ -2559,7 +2625,7 @@ class PassableVacuumCard extends LitElement {
               ${data.entities.totalArea
                 ? html`<div class="kpi-card">
                     <span class="kpi-lbl">Total Area</span>
-                    <span class="kpi-num">${Math.round(parseFloat(data.entities.totalArea.state)).toLocaleString()} m²</span>
+                    <span class="kpi-num">${Math.round(parseFloat(data.entities.totalArea.state)).toLocaleString()} mÂ²</span>
                   </div>`
                 : ""}
               ${data.entities.totalTime
@@ -2700,7 +2766,7 @@ class PassableVacuumCard extends LitElement {
                     ${data.vacuumName}
                   </h1>
                   <p class="subtitle">
-                    ${validRoomLabel(data.entities.currentRoom?.state, data.activeFloor || data.settings.selectedMap?.state || "Floor Care")} • ${data.batteryLevel}% Battery
+                    ${validRoomLabel(data.entities.currentRoom?.state, data.activeFloor || data.settings.selectedMap?.state || "Floor Care")} â€¢ ${data.batteryLevel}% Battery
                   </p>
                 </div>
                 <div class="header-right">
@@ -2764,8 +2830,8 @@ class PassableVacuumCard extends LitElement {
                       <div class="popup-title-stack">
                         <h3>${data.vacuumName}</h3>
                         <div class="popup-header-sub">
-                          ${formatSettingName(data.state)} • ${data.batteryLevel}%
-                          ${validRoomLabel(data.entities.currentRoom?.state) ? ` • ${validRoomLabel(data.entities.currentRoom?.state)}` : ""}
+                          ${formatSettingName(data.state)} â€¢ ${data.batteryLevel}%
+                          ${validRoomLabel(data.entities.currentRoom?.state) ? ` â€¢ ${validRoomLabel(data.entities.currentRoom?.state)}` : ""}
                         </div>
                       </div>
                     </div>
@@ -2946,6 +3012,7 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 10px;
+        container-type: inline-size;
       }
       .card-content.no-header {
         padding: 10px;
@@ -3121,6 +3188,7 @@ class PassableVacuumCard extends LitElement {
         gap: 10px;
         min-width: 0;
         flex: 1;
+        overflow: visible;
       }
       .model-thumb-box {
         width: 44px;
@@ -3129,6 +3197,8 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
+        position: relative;
+        overflow: visible;
         background: var(--m3-surface-highest);
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
         flex-shrink: 0;
@@ -3144,12 +3214,15 @@ class PassableVacuumCard extends LitElement {
         gap: 3px;
         min-width: 0;
         flex: 1;
+        overflow: hidden;
       }
       .unit-title-row {
         display: flex;
         align-items: center;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         gap: 5px;
+        min-width: 0;
+        overflow: hidden;
       }
       .unit-title {
         font-family: var(--ha-font-family-heading, var(--font-family, inherit));
@@ -3157,6 +3230,45 @@ class PassableVacuumCard extends LitElement {
         font-weight: 700;
         margin: 0;
         color: var(--m3-on-surface);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .unit-alert-strip {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 5px;
+        padding-top: 6px;
+        margin-top: 1px;
+        border-top: 1px solid color-mix(in srgb, var(--m3-outline-variant) 42%, transparent);
+      }
+      .icon-corner-badge {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 17px;
+        height: 17px;
+        padding: 0 4px;
+        border-radius: var(--m3-radius-full);
+        font-size: 10.5px;
+        font-weight: 800;
+        line-height: 17px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 0 2px var(--m3-surface);
+        pointer-events: none;
+        z-index: 2;
+      }
+      .icon-corner-badge.danger { background: var(--m3-danger); color: var(--m3-on-error, #fff); }
+      .icon-corner-badge.warning { background: var(--m3-warn); color: var(--m3-on-surface, #111); }
+      .icon-corner-badge.info { background: var(--m3-info, var(--m3-primary)); color: var(--m3-on-primary, #fff); }
+      .icon-corner-badge.neutral { background: var(--m3-surface-highest); color: var(--m3-on-surface); }
+      .icon-corner-badge.narrow-fallback { display: none; }
+      @container (max-width: 340px) {
+        .zone-inline-chip.compact-inline { display: none; }
+        .icon-corner-badge.narrow-fallback { display: inline-flex; }
       }
       .unit-subtitle-row {
         display: flex;
@@ -4622,6 +4734,33 @@ class PassableVacuumCardEditor extends LitElement {
               </div>
             </div>
 
+            <div class="grid-2">
+              <div class="field-col">
+                <label class="field-label">Item Click Behavior</label>
+                <select
+                  class="input-select"
+                  .value=${String(c.detail_mode || "expand").toLowerCase() === "popup" ? "popup" : "expand"}
+                  @change=${(e) => this._updateField("detail_mode", e.target.value)}
+                >
+                  <option value="expand">Expand Inline (Best for Phones)</option>
+                  <option value="popup">Open Popup (Best for Wall Dashboards)</option>
+                </select>
+              </div>
+              <div class="field-col">
+                <label class="field-label">Alert Chips Layout</label>
+                <select
+                  class="input-select"
+                  .value=${["auto", "strip", "compact", "badge"].includes(String(c.alert_layout || "auto").toLowerCase()) ? String(c.alert_layout || "auto").toLowerCase() : "auto"}
+                  @change=${(e) => this._updateField("alert_layout", e.target.value)}
+                >
+                  <option value="auto">Auto (Follows Detail Mode)</option>
+                  <option value="strip">Full-Width Alert Strip</option>
+                  <option value="compact">Compact Priority Chip (+N)</option>
+                  <option value="badge">Icon Corner Badge</option>
+                </select>
+              </div>
+            </div>
+
             <ha-entity-picker
               .hass=${this.hass}
               .value=${c.entity || ""}
@@ -4630,6 +4769,33 @@ class PassableVacuumCardEditor extends LitElement {
               @value-changed=${(e) => this._updateField("entity", e.detail?.value)}
               allow-custom-entity
             ></ha-entity-picker>
+
+            <div class="grid-2">
+              <div class="field-col">
+                <label class="field-label">Item Click Behavior</label>
+                <select
+                  class="input-select"
+                  .value=${String(c.detail_mode || "expand").toLowerCase() === "popup" ? "popup" : "expand"}
+                  @change=${(e) => this._updateField("detail_mode", e.target.value)}
+                >
+                  <option value="expand">Expand Inline (Best for Phones)</option>
+                  <option value="popup">Open Popup (Best for Wall Dashboards)</option>
+                </select>
+              </div>
+              <div class="field-col">
+                <label class="field-label">Alert Chips Layout</label>
+                <select
+                  class="input-select"
+                  .value=${["auto", "strip", "compact", "badge"].includes(String(c.alert_layout || "auto").toLowerCase()) ? String(c.alert_layout || "auto").toLowerCase() : "auto"}
+                  @change=${(e) => this._updateField("alert_layout", e.target.value)}
+                >
+                  <option value="auto">Auto (Follows Detail Mode)</option>
+                  <option value="strip">Full-Width Alert Strip</option>
+                  <option value="compact">Compact Priority Chip (+N)</option>
+                  <option value="badge">Icon Corner Badge</option>
+                </select>
+              </div>
+            </div>
 
             <ha-entity-picker
               .hass=${this.hass}
@@ -4667,6 +4833,33 @@ class PassableVacuumCardEditor extends LitElement {
         <details class="section-card">
           <summary class="section-header">Schedule & Optional Overrides</summary>
           <div class="section-content">
+            <div class="grid-2">
+              <div class="field-col">
+                <label class="field-label">Item Click Behavior</label>
+                <select
+                  class="input-select"
+                  .value=${String(c.detail_mode || "expand").toLowerCase() === "popup" ? "popup" : "expand"}
+                  @change=${(e) => this._updateField("detail_mode", e.target.value)}
+                >
+                  <option value="expand">Expand Inline (Best for Phones)</option>
+                  <option value="popup">Open Popup (Best for Wall Dashboards)</option>
+                </select>
+              </div>
+              <div class="field-col">
+                <label class="field-label">Alert Chips Layout</label>
+                <select
+                  class="input-select"
+                  .value=${["auto", "strip", "compact", "badge"].includes(String(c.alert_layout || "auto").toLowerCase()) ? String(c.alert_layout || "auto").toLowerCase() : "auto"}
+                  @change=${(e) => this._updateField("alert_layout", e.target.value)}
+                >
+                  <option value="auto">Auto (Follows Detail Mode)</option>
+                  <option value="strip">Full-Width Alert Strip</option>
+                  <option value="compact">Compact Priority Chip (+N)</option>
+                  <option value="badge">Icon Corner Badge</option>
+                </select>
+              </div>
+            </div>
+
             <ha-entity-picker
               .hass=${this.hass}
               .value=${c.schedule_enable || ""}
