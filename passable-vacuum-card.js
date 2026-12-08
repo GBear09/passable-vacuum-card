@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.3.0";
+const CARD_VERSION = "2.3.1";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -1297,7 +1297,7 @@ class PassableVacuumCard extends LitElement {
       this.hass?.states?.[this._entityMap.selectedMap]?.state !== this._pendingFloor
     ) {
       this._queuedFloorAction = () => this._cleanSelected(this.data?.mapData || mapData);
-      this._showToast(`Syncing ${this._pendingFloor} map â€” will start momentarily`);
+      this._showToast(`Syncing ${this._pendingFloor} map — will start momentarily`);
       return;
     }
     if (this._mapMode === "zones" && this._customZone) {
@@ -1389,8 +1389,8 @@ class PassableVacuumCard extends LitElement {
       : isDrying
       ? `Drying Mops (${formatDryingTime(data.dock.mopDryingTime?.state) || "Active"})`
       : data.isActivelyCharging
-      ? "Docked Â· Charging"
-      : "Docked Â· Ready";
+      ? "Docked · Charging"
+      : "Docked · Ready";
 
     if (hasVacError || hasDockError) tone = "danger";
     else if (isCleaning) tone = "active";
@@ -1399,7 +1399,7 @@ class PassableVacuumCard extends LitElement {
 
     const layout = c.layout === "rings" ? "rings" : "hero";
     const areaTxt = data.entities.cleaningArea?.state
-      ? `${parseFloat(data.entities.cleaningArea.state).toFixed(0)} mÂ²`
+      ? `${parseFloat(data.entities.cleaningArea.state).toFixed(0)} m²`
       : null;
     const timeTxt = formatDurationMins(data.entities.cleaningTime?.state);
     const minConsumablePct = data.consumables.reduce(
@@ -1437,7 +1437,7 @@ class PassableVacuumCard extends LitElement {
                 <div class="summary-strip-left">
                   <span class="summary-status-dot ${tone}"></span>
                   <span class="summary-status-label">${statusHeadline}</span>
-                  <span class="summary-sep">â€¢</span>
+                  <span class="summary-sep">•</span>
                   <span class="summary-meta-pill">${cleanModeLabel}</span>
                 </div>
                 <div class="summary-strip-right">
@@ -1503,7 +1503,7 @@ class PassableVacuumCard extends LitElement {
           const badgeCls = badgeTop
             ? (badgeTop.cls === "danger" ? "danger" : (badgeTop.cls === "warning" ? "warning" : "info"))
             : "neutral";
-          const badgeTitle = vacChips.map((ch) => ch.label).join(" â€¢ ");
+          const badgeTitle = vacChips.map((ch) => ch.label).join(" • ");
           const badgeText = badgeTarget.length > 1 ? String(badgeTarget.length) : "!";
 
           return html`
@@ -1539,12 +1539,12 @@ class PassableVacuumCard extends LitElement {
                     <div class="unit-subtitle-row">
                       <span class="sub-truncate">
                         ${isCleaning && progressPct > 0
-                          ? `${progressPct}% done â€¢ ${roomName || "Cleaning"}`
+                          ? `${progressPct}% done • ${roomName || "Cleaning"}`
                           : data.entities.lastCleanEnd
-                          ? `Last: ${formatRelativeTime(data.entities.lastCleanEnd.state)}${areaTxt ? ` Â· ${areaTxt}` : ""}`
+                          ? `Last: ${formatRelativeTime(data.entities.lastCleanEnd.state)}${areaTxt ? ` · ${areaTxt}` : ""}`
                           : cleanModeLabel}
                       </span>
-                      <span class="summary-sep">â€¢</span>
+                      <span class="summary-sep">•</span>
                       <button
                         type="button"
                         class="inline-tray-btn ${!isPopupDetail && this._trayExpanded ? "open" : ""}"
@@ -1588,7 +1588,7 @@ class PassableVacuumCard extends LitElement {
                           ${isCleaning && progressPct > 0 ? `${progressPct}%` : `${data.batteryLevel}%`}
                         </div>
                         <div class="unit-primary-sub">
-                          ${areaTxt ? `${areaTxt} Â· ${timeTxt}` : formatSettingName(data.attributes.fan_speed || "max")}
+                          ${areaTxt ? `${areaTxt} · ${timeTxt}` : formatSettingName(data.attributes.fan_speed || "max")}
                         </div>
                       </div>
                     `}
@@ -1701,7 +1701,7 @@ class PassableVacuumCard extends LitElement {
                   @click=${(e) => this._openModal("map", e)}
                 >
                   <ha-ripple></ha-ripple>
-                  Command Center â†’
+                  Command Center →
                 </button>
               </div>
             `
@@ -2625,7 +2625,7 @@ class PassableVacuumCard extends LitElement {
               ${data.entities.totalArea
                 ? html`<div class="kpi-card">
                     <span class="kpi-lbl">Total Area</span>
-                    <span class="kpi-num">${Math.round(parseFloat(data.entities.totalArea.state)).toLocaleString()} mÂ²</span>
+                    <span class="kpi-num">${Math.round(parseFloat(data.entities.totalArea.state)).toLocaleString()} m²</span>
                   </div>`
                 : ""}
               ${data.entities.totalTime
@@ -2766,7 +2766,7 @@ class PassableVacuumCard extends LitElement {
                     ${data.vacuumName}
                   </h1>
                   <p class="subtitle">
-                    ${validRoomLabel(data.entities.currentRoom?.state, data.activeFloor || data.settings.selectedMap?.state || "Floor Care")} â€¢ ${data.batteryLevel}% Battery
+                    ${validRoomLabel(data.entities.currentRoom?.state, data.activeFloor || data.settings.selectedMap?.state || "Floor Care")} • ${data.batteryLevel}% Battery
                   </p>
                 </div>
                 <div class="header-right">
@@ -2830,8 +2830,8 @@ class PassableVacuumCard extends LitElement {
                       <div class="popup-title-stack">
                         <h3>${data.vacuumName}</h3>
                         <div class="popup-header-sub">
-                          ${formatSettingName(data.state)} â€¢ ${data.batteryLevel}%
-                          ${validRoomLabel(data.entities.currentRoom?.state) ? ` â€¢ ${validRoomLabel(data.entities.currentRoom?.state)}` : ""}
+                          ${formatSettingName(data.state)} • ${data.batteryLevel}%
+                          ${validRoomLabel(data.entities.currentRoom?.state) ? ` • ${validRoomLabel(data.entities.currentRoom?.state)}` : ""}
                         </div>
                       </div>
                     </div>
