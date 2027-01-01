@@ -1,6 +1,6 @@
 /**
  * Passable Vacuum Card
- * Version: 2.3.2
+ * Version: 2.4.0
  * GitHub: https://github.com/GBear09/passable-vacuum-card
  *
  * Passable design-system robot vacuum card featuring model-accurate Roborock Q Revo &
@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.3.2";
+const CARD_VERSION = "2.4.0";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -383,6 +383,7 @@ class PassableVacuumCard extends LitElement {
       });
     }
     [
+      this.config?.grid_status_entity || "binary_sensor.power_grid_status",
       "input_boolean.cleaning_enable_schedule",
       "input_boolean.cleaning_enable_post_dinner",
       "input_boolean.cleaning_post_dinner_clean_canceled",
@@ -401,6 +402,22 @@ class PassableVacuumCard extends LitElement {
       }
     }
     return false;
+  }
+
+  _isGridOutageActive() {
+    const gridId = this.config?.grid_status_entity || "binary_sensor.power_grid_status";
+    const st = this.hass?.states?.[gridId]?.state;
+    if (!st) return false;
+    return [
+      "off",
+      "off_grid",
+      "off_grid_unintentional",
+      "off_grid_intentional",
+      "islanded",
+      "dsm_off_grid",
+      "panel_backup",
+      "backup",
+    ].includes(String(st).toLowerCase());
   }
 
   _bindMapContainer() {
@@ -1483,6 +1500,9 @@ class PassableVacuumCard extends LitElement {
           const floorMapLabel = data.activeFloor || data.settings.selectedMap?.state;
           if (floorMapLabel) {
             vacChips.push({ severity: 0, cls: "neutral", label: floorMapLabel, shortLabel: floorMapLabel });
+          }
+          if (this._isGridOutageActive()) {
+            vacChips.push({ severity: 2, cls: "warning", label: "Outage · Schedules & Drying Paused", shortLabel: "Outage" });
           }
           if (isDrying) {
             vacChips.push({ severity: 1, cls: "info", label: "Drying", shortLabel: "Dry" });
