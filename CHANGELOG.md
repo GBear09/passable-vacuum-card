@@ -5,6 +5,20 @@ All notable changes to **Passable Vacuum Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2027-01-02
+
+### Added
+- **Unified Clean Settings Panel (Map Tab)**: Replaced scattered dropdown/pill controls with a compact M3 **Clean Settings** panel (`Zone Clean Settings` / `Room Clean Settings` / `Clean Settings`) featuring a connected **Vacuum / Vac & Mop / Mop** segmented mode selector, contextual **Suction**, **Water Flow**, and **Mop Route** tiles (plus a **Mop Route Pattern** popup), and a passes chip (`1×`–`3×`).
+- **Staged Clean Preference Enforcement**: Selected cleaning mode, suction power, water flow, and mop route are staged on the card and applied sequentially (`cleaning_mode` → short settle delay → non-conflicting intensities → short settle delay → clean command) right before starting zone, room, or full cleans so Roborock firmware resets after completed/aborted runs cannot revert jobs to `Vac & Mop`.
+- **Zone Dimensions Badge**: Displays real-world zone dimensions (`m` or `ft` per Home Assistant unit system) inside the draggable zone box when map calibration is loaded.
+- **Native Roborock Zone Clean Service**: Uses `roborock.set_vacuum_zoned_cleaning` (with 0-indexed `repeats`) when available, falling back to `vacuum.send_command` (`app_zoned_clean`) otherwise.
+
+### Fixed
+- **Zone Box Drag/Resize While Map Locked**: Zone dragging and corner resizing now work immediately even while the map zoom/pan lock is active (the default state).
+- **Pointer Capture & Clamping**: Added `setPointerCapture`, `pointercancel` handling, stale-mouse-drag cleanup, proper `nwse`/`nesw` resize cursors, larger `12px` corner handles, and strict `[0, 1]` bounds + minimum size clamping without sliding.
+- **Map Calibration & Letterboxing**: Upgraded `_getScales` / `_pctToVac` / `_vacToPct` to a full 3-point 2D affine transform (supports rotated floor maps), added calibration null guards before sending commands, and sized `#map-wrapper` tightly to the image aspect ratio using container query units (`cqw`/`cqh`) to eliminate coordinate skew from letterboxing.
+- **Coupled Mode/Intensity Controls**: Hides/filters inapplicable and conflicting options (`off`, `custom` for zones, water flow/mop route in `vacuum` mode, suction in `mop` mode) across both Map and Controls & Dock tabs.
+
 ## [2.4.0] - 2026-12-31
 
 ### Added

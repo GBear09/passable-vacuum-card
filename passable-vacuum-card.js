@@ -1,6 +1,6 @@
 /**
  * Passable Vacuum Card
- * Version: 2.4.0
+ * Version: 2.5.0
  * GitHub: https://github.com/GBear09/passable-vacuum-card
  *
  * Passable design-system robot vacuum card featuring model-accurate Roborock Q Revo &
@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.4.0";
+const CARD_VERSION = "2.5.0";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -151,6 +151,11 @@ class PassableVacuumCard extends LitElement {
       _zoneDrag: { state: true },
       _toastMsg: { state: true },
       _pendingFloor: { state: true },
+      _jobMode: { state: true },
+      _jobFanSpeed: { state: true },
+      _jobMopIntensity: { state: true },
+      _jobMopMode: { state: true },
+      _isStartingClean: { state: true },
     };
   }
 
@@ -178,6 +183,11 @@ class PassableVacuumCard extends LitElement {
     this._sliderVal = 0;
     this._toastMsg = null;
     this._pendingFloor = null;
+    this._jobMode = null;
+    this._jobFanSpeed = null;
+    this._jobMopIntensity = null;
+    this._jobMopMode = null;
+    this._isStartingClean = false;
     this._floorSyncTimer = null;
     this._queuedFloorAction = null;
     this._mapDimCache = {};
@@ -1120,6 +1130,251 @@ class PassableVacuumCard extends LitElement {
     this._call("vacuum", "send_command", { entity_id: this.config.entity, command, params });
   }
 
+  _sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  _getSuctionOptions(data) {
+    const raw = data?.attributes?.fan_speed_list || ["quiet", "balanced", "turbo", "max", "max_plus"];
+    return raw.filter((o) => {
+      const low = String(o).toLowerCase();
+      return !["off", "custom", "unknown", "unavailable"].includes(low);
+    });
+  }
+
+  _getMopIntensityOptions(data) {
+    const raw = data?.entities?.mopIntensity?.attributes?.options || [];
+    return raw.filter((o) => {
+      const low = String(o).toLowerCase();
+      return !["off", "custom", "unknown", "unavailable"].includes(low);
+    });
+  }
+
+  _getMopRouteOptions(data) {
+    const raw = data?.entities?.mopMode?.attributes?.options || [];
+    return raw.filter((o) => {
+      const low = String(o).toLowerCase();
+      return !["custom", "unknown", "unavailable"].includes(low);
+    });
+  }
+
+  _getModeOptions(data, forZone = false) {
+    const raw = data?.entities?.cleaningMode?.attributes?.options || [];
+    const filtered = raw.filter((o) => {
+      const low = String(o).toLowerCase();
+      if (["unknown", "unavailable"].includes(low)) return false;
+      if (forZone && low === "custom") return false;
+      return true;
+    });
+    const order = ["vacuum", "vac_and_mop", "mop", "custom"];
+    const ordered = order.filter((m) => filtered.includes(m));
+    const extras = filtered.filter((m) => !order.includes(m));
+    return [...ordered, ...extras];
+  }
+
+  _getEffectiveCleanSettings(data) {
+    const forZone = this._mapMode === "zones";
+    const modeOpts = this._getModeOptions(data, forZone);
+    const suctionOpts = this._getSuctionOptions(data);
+    const waterOpts = this._getMopIntensityOptions(data);
+    const routeOpts = this._getMopRouteOptions(data);
+
+    const liveMode = data?.entities?.cleaningMode?.state;
+    const mode =
+      this._jobMode && modeOpts.includes(this._jobMode)
+        ? this._jobMode
+        : liveMode && modeOpts.includes(liveMode)
+        ? liveMode
+        : modeOpts.includes("vac_and_mop")
+        ? "vac_and_mop"
+        : modeOpts[0] || "vac_and_mop";
+
+    const usesVacuum = mode === "vacuum" || mode === "vac_and_mop";
+    const usesMop = mode === "mop" || mode === "vac_and_mop";
+
+    const liveFan = data?.attributes?.fan_speed;
+    const fanSpeed =
+      this._jobFanSpeed && suctionOpts.includes(this._jobFanSpeed)
+        ? this._jobFanSpeed
+        : liveFan && suctionOpts.includes(liveFan)
+        ? liveFan
+        : suctionOpts.includes("balanced")
+        ? "balanced"
+        : suctionOpts[0] || null;
+
+    const liveWater = data?.entities?.mopIntensity?.state;
+    const mopIntensity =
+      this._jobMopIntensity && waterOpts.includes(this._jobMopIntensity)
+        ? this._jobMopIntensity
+        : liveWater && waterOpts.includes(liveWater)
+        ? liveWater
+        : waterOpts.includes("medium")
+        ? "medium"
+        : waterOpts[0] || null;
+
+    const liveRoute = data?.entities?.mopMode?.state;
+    const mopMode =
+      this._jobMopMode && routeOpts.includes(this._jobMopMode)
+        ? this._jobMopMode
+        : liveRoute && routeOpts.includes(liveRoute)
+        ? liveRoute
+        : routeOpts.includes("standard")
+        ? "standard"
+        : routeOpts[0] || null;
+
+    return {
+      mode,
+      usesVacuum,
+      usesMop,
+      fanSpeed,
+      mopIntensity,
+      mopMode,
+      modeOpts,
+      suctionOpts,
+      waterOpts,
+      routeOpts,
+    };
+  }
+
+  _isVacuumIdleLike(data) {
+    return !["cleaning", "returning"].includes(data?.state);
+  }
+
+  _selectJobMode(data, mode) {
+    this._fireHaptic("light");
+    this._jobMode = mode;
+    if (data?.entities?.cleaningMode && this._isVacuumIdleLike(data)) {
+      this._setSelect(data.entities.cleaningMode.entity_id, mode);
+    }
+  }
+
+  _selectJobFanSpeed(data, speed) {
+    this._fireHaptic("light");
+    this._jobFanSpeed = speed;
+    if (this._isVacuumIdleLike(data) && this._getEffectiveCleanSettings(data).usesVacuum) {
+      this._setFanSpeed(speed);
+    }
+  }
+
+  _selectJobMopIntensity(data, intensity) {
+    this._fireHaptic("light");
+    this._jobMopIntensity = intensity;
+    if (
+      data?.entities?.mopIntensity &&
+      this._isVacuumIdleLike(data) &&
+      this._getEffectiveCleanSettings(data).usesMop
+    ) {
+      this._setSelect(data.entities.mopIntensity.entity_id, intensity);
+    }
+  }
+
+  _selectJobMopMode(data, route) {
+    this._fireHaptic("light");
+    this._jobMopMode = route;
+    if (
+      data?.entities?.mopMode &&
+      this._isVacuumIdleLike(data) &&
+      this._getEffectiveCleanSettings(data).usesMop
+    ) {
+      this._setSelect(data.entities.mopMode.entity_id, route);
+    }
+  }
+
+  async _applyCleanPreferences(data) {
+    if (!this.hass || !data) return;
+    const prefs = this._getEffectiveCleanSettings(data);
+
+    // Step A: Set cleaning mode first and wait for Roborock to finish transitioning
+    if (data.entities?.cleaningMode && prefs.mode) {
+      await this.hass.callService("select", "select_option", {
+        entity_id: data.entities.cleaningMode.entity_id,
+        option: prefs.mode,
+      });
+      await this._sleep(250);
+    }
+
+    // Step B: Apply non-conflicting intensity settings sequentially
+    if (prefs.mode === "vacuum") {
+      const mopOpts = data.entities?.mopIntensity?.attributes?.options || [];
+      if (
+        data.entities?.mopIntensity &&
+        mopOpts.includes("off") &&
+        data.entities.mopIntensity.state !== "off"
+      ) {
+        await this.hass.callService("select", "select_option", {
+          entity_id: data.entities.mopIntensity.entity_id,
+          option: "off",
+        });
+      }
+      if (prefs.fanSpeed) {
+        await this.hass.callService("vacuum", "set_fan_speed", {
+          entity_id: this.config.entity,
+          fan_speed: prefs.fanSpeed,
+        });
+      }
+    } else if (prefs.mode === "mop") {
+      const fanOpts = data.attributes?.fan_speed_list || [];
+      if (fanOpts.includes("off") && data.attributes?.fan_speed !== "off") {
+        await this.hass.callService("vacuum", "set_fan_speed", {
+          entity_id: this.config.entity,
+          fan_speed: "off",
+        });
+      }
+      if (data.entities?.mopIntensity && prefs.mopIntensity) {
+        await this.hass.callService("select", "select_option", {
+          entity_id: data.entities.mopIntensity.entity_id,
+          option: prefs.mopIntensity,
+        });
+      }
+      if (data.entities?.mopMode && prefs.mopMode) {
+        await this.hass.callService("select", "select_option", {
+          entity_id: data.entities.mopMode.entity_id,
+          option: prefs.mopMode,
+        });
+      }
+    } else if (prefs.mode === "vac_and_mop") {
+      if (prefs.fanSpeed) {
+        await this.hass.callService("vacuum", "set_fan_speed", {
+          entity_id: this.config.entity,
+          fan_speed: prefs.fanSpeed,
+        });
+      }
+      if (data.entities?.mopIntensity && prefs.mopIntensity) {
+        await this.hass.callService("select", "select_option", {
+          entity_id: data.entities.mopIntensity.entity_id,
+          option: prefs.mopIntensity,
+        });
+      }
+      if (data.entities?.mopMode && prefs.mopMode) {
+        await this.hass.callService("select", "select_option", {
+          entity_id: data.entities.mopMode.entity_id,
+          option: prefs.mopMode,
+        });
+      }
+    }
+
+    await this._sleep(250);
+  }
+
+  async _startFullClean(data) {
+    if (this._isStartingClean || !this.hass || !data) return;
+    this._fireHaptic("light");
+    try {
+      this._isStartingClean = true;
+      await this._applyCleanPreferences(data);
+      await this.hass.callService("vacuum", "start", {
+        entity_id: this.config.entity,
+      });
+      const modeLabel = formatSettingName(this._getEffectiveCleanSettings(data).mode);
+      this._showToast(`Starting ${modeLabel} clean`);
+    } catch (err) {
+      console.error("Passable Vacuum Card start failed:", err);
+      this._showToast("Failed to start clean");
+    } finally {
+      this._isStartingClean = false;
+    }
+  }
+
   _moreInfo(entityId, ev = null) {
     if (ev) ev.stopPropagation();
     if (!entityId) return;
@@ -1199,34 +1454,108 @@ class PassableVacuumCard extends LitElement {
 
   _getScales(mapData, dim = null) {
     const imgDim = dim || this._getActiveMapDim();
-    if (!mapData.calibration || mapData.calibration.length < 3 || !imgDim.loaded) return null;
-    const cp = mapData.calibration;
-    const mapDiffX = cp[1].map.x - cp[0].map.x || 1;
-    const mapDiffY = cp[2].map.y - cp[0].map.y || 1;
+    if (!mapData?.calibration || mapData.calibration.length < 3 || !imgDim.loaded || !imgDim.w || !imgDim.h) {
+      return null;
+    }
+    const [p0, p1, p2] = mapData.calibration;
+    const m0 = p0.map;
+    const m1 = p1.map;
+    const m2 = p2.map;
+    const v0 = p0.vacuum;
+    const v1 = p1.vacuum;
+    const v2 = p2.vacuum;
+    const dm1x = m1.x - m0.x;
+    const dm1y = m1.y - m0.y;
+    const dm2x = m2.x - m0.x;
+    const dm2y = m2.y - m0.y;
+    const detM = dm1x * dm2y - dm2x * dm1y;
+    const dv1x = v1.x - v0.x;
+    const dv1y = v1.y - v0.y;
+    const dv2x = v2.x - v0.x;
+    const dv2y = v2.y - v0.y;
+    const detV = dv1x * dv2y - dv2x * dv1y;
+    if (Math.abs(detM) < 1e-6 || Math.abs(detV) < 1e-6) return null;
     return {
-      vacScaleX: (cp[1].vacuum.x - cp[0].vacuum.x) / mapDiffX,
-      vacScaleY: (cp[2].vacuum.y - cp[0].vacuum.y) / mapDiffY,
-      cp0: cp[0],
+      m0,
+      v0,
+      dm1x,
+      dm1y,
+      dm2x,
+      dm2y,
+      detM,
+      dv1x,
+      dv1y,
+      dv2x,
+      dv2y,
+      detV,
       w: imgDim.w,
       h: imgDim.h,
     };
   }
 
   _pctToVac(pctX, pctY, mapData, dim = null) {
-    const scales = this._getScales(mapData, dim);
-    if (!scales) return { x: 0, y: 0 };
+    const s = this._getScales(mapData, dim);
+    if (!s) return null;
+    const mx = pctX * s.w - s.m0.x;
+    const my = pctY * s.h - s.m0.y;
+    const u = (mx * s.dm2y - my * s.dm2x) / s.detM;
+    const v = (s.dm1x * my - s.dm1y * mx) / s.detM;
     return {
-      x: scales.cp0.vacuum.x + (pctX * scales.w - scales.cp0.map.x) * scales.vacScaleX,
-      y: scales.cp0.vacuum.y + (pctY * scales.h - scales.cp0.map.y) * scales.vacScaleY,
+      x: s.v0.x + u * s.dv1x + v * s.dv2x,
+      y: s.v0.y + u * s.dv1y + v * s.dv2y,
     };
   }
 
   _vacToPct(vacX, vacY, mapData, dim = null) {
-    const scales = this._getScales(mapData, dim);
-    if (!scales || !scales.vacScaleX) return { x: 0, y: 0 };
+    const s = this._getScales(mapData, dim);
+    if (!s) return null;
+    const vx = vacX - s.v0.x;
+    const vy = vacY - s.v0.y;
+    const u = (vx * s.dv2y - vy * s.dv2x) / s.detV;
+    const v = (s.dv1x * vy - s.dv1y * vx) / s.detV;
     return {
-      x: (scales.cp0.map.x + (vacX - scales.cp0.vacuum.x) / scales.vacScaleX) / scales.w,
-      y: (scales.cp0.map.y + (vacY - scales.cp0.vacuum.y) / scales.vacScaleY) / scales.h,
+      x: (s.m0.x + u * s.dm1x + v * s.dm2x) / s.w,
+      y: (s.m0.y + u * s.dm1y + v * s.dm2y) / s.h,
+    };
+  }
+
+  _getZoneVacBounds(zone, mapData, dim = null) {
+    if (!zone) return null;
+    const corners = [
+      this._pctToVac(zone.x, zone.y, mapData, dim),
+      this._pctToVac(zone.x + zone.w, zone.y, mapData, dim),
+      this._pctToVac(zone.x, zone.y + zone.h, mapData, dim),
+      this._pctToVac(zone.x + zone.w, zone.y + zone.h, mapData, dim),
+    ];
+    if (corners.some((c) => !c)) return null;
+    const xs = corners.map((c) => c.x);
+    const ys = corners.map((c) => c.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+    return {
+      x1: Math.round(minX),
+      y1: Math.round(minY),
+      x2: Math.round(maxX),
+      y2: Math.round(maxY),
+      widthM: (maxX - minX) / 1000,
+      heightM: (maxY - minY) / 1000,
+    };
+  }
+
+  _startZoneDrag(e, type) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (!this._customZone) return;
+    try {
+      e.currentTarget?.setPointerCapture?.(e.pointerId);
+    } catch (_) {}
+    this._zoneDrag = {
+      type,
+      pointerId: e.pointerId ?? null,
+      startPct: this._getEventPct(e),
+      startZone: { ...this._customZone },
     };
   }
 
@@ -1242,6 +1571,56 @@ class PassableVacuumCard extends LitElement {
   }
 
   _doPan(e) {
+    if (this._zoneDrag && this._customZone && this._mapMode === "zones") {
+      if (e.pointerType === "mouse" && e.buttons === 0) {
+        this._zoneDrag = null;
+        return;
+      }
+      if (
+        this._zoneDrag.pointerId != null &&
+        e.pointerId != null &&
+        e.pointerId !== this._zoneDrag.pointerId
+      ) {
+        return;
+      }
+      e.stopPropagation();
+      e.preventDefault();
+      const MIN_SIZE = 0.05;
+      const currentPct = this._getEventPct(e);
+      const dx = currentPct.x - this._zoneDrag.startPct.x;
+      const dy = currentPct.y - this._zoneDrag.startPct.y;
+      const sz = this._zoneDrag.startZone;
+      const type = this._zoneDrag.type;
+
+      let left = sz.x;
+      let top = sz.y;
+      let right = sz.x + sz.w;
+      let bottom = sz.y + sz.h;
+
+      if (type === "move") {
+        left = Math.max(0, Math.min(1 - sz.w, sz.x + dx));
+        top = Math.max(0, Math.min(1 - sz.h, sz.y + dy));
+        right = left + sz.w;
+        bottom = top + sz.h;
+      } else {
+        if (type === "tl" || type === "bl") {
+          left = Math.max(0, Math.min(right - MIN_SIZE, sz.x + dx));
+        }
+        if (type === "tr" || type === "br") {
+          right = Math.max(left + MIN_SIZE, Math.min(1, sz.x + sz.w + dx));
+        }
+        if (type === "tl" || type === "tr") {
+          top = Math.max(0, Math.min(bottom - MIN_SIZE, sz.y + dy));
+        }
+        if (type === "bl" || type === "br") {
+          bottom = Math.max(top + MIN_SIZE, Math.min(1, sz.y + sz.h + dy));
+        }
+      }
+
+      this._customZone = { x: left, y: top, w: right - left, h: bottom - top };
+      return;
+    }
+
     if (this._mapLocked) return;
     if (this._isPanning) {
       this._mapPan = {
@@ -1249,43 +1628,13 @@ class PassableVacuumCard extends LitElement {
         y: (e.touches ? e.touches[0].clientY : e.clientY) - this._panStart.y,
       };
     }
-    if (this._zoneDrag && this._customZone && this._mapMode === "zones") {
-      e.stopPropagation();
-      const currentPct = this._getEventPct(e);
-      const dx = currentPct.x - this._zoneDrag.startPct.x;
-      const dy = currentPct.y - this._zoneDrag.startPct.y;
-      let newZone = { ...this._zoneDrag.startZone };
-      const type = this._zoneDrag.type;
-      if (type === "move") {
-        newZone.x += dx;
-        newZone.y += dy;
-      } else if (type === "tl") {
-        newZone.x += dx;
-        newZone.w -= dx;
-        newZone.y += dy;
-        newZone.h -= dy;
-      } else if (type === "tr") {
-        newZone.w += dx;
-        newZone.y += dy;
-        newZone.h -= dy;
-      } else if (type === "bl") {
-        newZone.x += dx;
-        newZone.w -= dx;
-        newZone.h += dy;
-      } else if (type === "br") {
-        newZone.w += dx;
-        newZone.h += dy;
-      }
-      if (newZone.w < 0.05) newZone.w = 0.05;
-      if (newZone.h < 0.05) newZone.h = 0.05;
-      this._customZone = newZone;
-    }
   }
 
   _handleMapClick(e, mapData) {
     if (this._isPanning || this._zoneDrag) return;
     if (this._mapMode === "rooms") {
       const vacCoords = this._pctToVac(this._getEventPct(e).x, this._getEventPct(e).y, mapData);
+      if (!vacCoords) return;
       const clickedRoom = mapData.rooms.find(
         (r) =>
           vacCoords.x >= Math.min(r.x0, r.x1) &&
@@ -1307,7 +1656,8 @@ class PassableVacuumCard extends LitElement {
     }
   }
 
-  _cleanSelected(mapData) {
+  async _cleanSelected(mapData) {
+    if (this._isStartingClean) return;
     if (
       this._pendingFloor &&
       this._entityMap?.selectedMap &&
@@ -1317,43 +1667,86 @@ class PassableVacuumCard extends LitElement {
       this._showToast(`Syncing ${this._pendingFloor} map — will start momentarily`);
       return;
     }
-    if (this._mapMode === "zones" && this._customZone) {
-      const p1 = this._pctToVac(this._customZone.x, this._customZone.y, mapData);
-      const p2 = this._pctToVac(
-        this._customZone.x + this._customZone.w,
-        this._customZone.y + this._customZone.h,
-        mapData
-      );
-      this._sendCmd("app_zoned_clean", [
-        [
-          Math.round(Math.min(p1.x, p2.x)),
-          Math.round(Math.min(p1.y, p2.y)),
-          Math.round(Math.max(p1.x, p2.x)),
-          Math.round(Math.max(p1.y, p2.y)),
-          this._repeats,
-        ],
-      ]);
-      this._showToast("Starting zone clean");
-    } else if (this._mapMode === "rooms" && this._selectedRoomIds.length > 0) {
-      const roomIds = this._selectedRoomIds.map((id) => parseInt(id, 10));
-      if (this._repeats > 1) {
-        this._sendCmd("app_segment_clean", [{ segments: roomIds, repeat: this._repeats }]);
-      } else {
-        this._sendCmd("app_segment_clean", roomIds);
+
+    const data = this.data;
+    if (!this.hass || !data) return;
+
+    try {
+      this._isStartingClean = true;
+      let dispatched = false;
+
+      if (this._mapMode === "zones" && this._customZone) {
+        const bounds = this._getZoneVacBounds(this._customZone, mapData);
+        if (!bounds) {
+          this._showToast("Map calibration not ready");
+          return;
+        }
+        await this._applyCleanPreferences(data);
+        if (this.hass?.services?.roborock?.set_vacuum_zoned_cleaning) {
+          await this.hass.callService("roborock", "set_vacuum_zoned_cleaning", {
+            entity_id: this.config.entity,
+            x1: bounds.x1,
+            y1: bounds.y1,
+            x2: bounds.x2,
+            y2: bounds.y2,
+            repeats: Math.max(0, Math.min(2, this._repeats - 1)),
+          });
+        } else {
+          await this.hass.callService("vacuum", "send_command", {
+            entity_id: this.config.entity,
+            command: "app_zoned_clean",
+            params: [[bounds.x1, bounds.y1, bounds.x2, bounds.y2, this._repeats]],
+          });
+        }
+        const modeLabel = formatSettingName(this._getEffectiveCleanSettings(data).mode);
+        this._showToast(`Starting ${modeLabel} zone clean`);
+        dispatched = true;
+      } else if (this._mapMode === "rooms" && this._selectedRoomIds.length > 0) {
+        const roomIds = this._selectedRoomIds.map((id) => parseInt(id, 10));
+        await this._applyCleanPreferences(data);
+        const params =
+          this._repeats > 1 ? [{ segments: roomIds, repeat: this._repeats }] : roomIds;
+        await this.hass.callService("vacuum", "send_command", {
+          entity_id: this.config.entity,
+          command: "app_segment_clean",
+          params,
+        });
+        const modeLabel = formatSettingName(this._getEffectiveCleanSettings(data).mode);
+        this._showToast(
+          `Starting ${modeLabel} clean (${roomIds.length} room${roomIds.length === 1 ? "" : "s"})`
+        );
+        dispatched = true;
+      } else if (this._mapMode === "pin" && this._targetPin) {
+        const p = this._pctToVac(this._targetPin.x, this._targetPin.y, mapData);
+        if (!p) {
+          this._showToast("Map calibration not ready");
+          return;
+        }
+        await this.hass.callService("vacuum", "send_command", {
+          entity_id: this.config.entity,
+          command: "app_goto_target",
+          params: [Math.round(p.x), Math.round(p.y)],
+        });
+        this._showToast("Sending robot to pin");
+        dispatched = true;
+      } else if (this._mapMode === "routines" && this._selectedRoutineId) {
+        this._trigger(this._selectedRoutineId, "Starting routine");
+        dispatched = true;
       }
-      this._showToast(`Cleaning ${roomIds.length} room${roomIds.length === 1 ? "" : "s"}`);
-    } else if (this._mapMode === "pin" && this._targetPin) {
-      const p = this._pctToVac(this._targetPin.x, this._targetPin.y, mapData);
-      this._sendCmd("app_goto_target", [Math.round(p.x), Math.round(p.y)]);
-      this._showToast("Sending robot to pin");
-    } else if (this._mapMode === "routines" && this._selectedRoutineId) {
-      this._trigger(this._selectedRoutineId, "Starting routine");
+
+      if (dispatched) {
+        this._customZone = null;
+        this._selectedRoomIds = [];
+        this._targetPin = null;
+        this._selectedRoutineId = null;
+        this._mapMode = "rooms";
+      }
+    } catch (err) {
+      console.error("Passable Vacuum Card clean failed:", err);
+      this._showToast("Failed to start clean");
+    } finally {
+      this._isStartingClean = false;
     }
-    this._customZone = null;
-    this._selectedRoomIds = [];
-    this._targetPin = null;
-    this._selectedRoutineId = null;
-    this._mapMode = "rooms";
   }
 
   _setMapMode(mode) {
@@ -1796,9 +2189,12 @@ class PassableVacuumCard extends LitElement {
           this._isPanning = false;
           this._zoneDrag = null;
         }}
-        @pointerleave=${() => {
+        @pointercancel=${() => {
           this._isPanning = false;
           this._zoneDrag = null;
+        }}
+        @pointerleave=${() => {
+          this._isPanning = false;
         }}
         @click=${(e) => this._handleMapClick(e, data.mapData)}
       >
@@ -1935,7 +2331,8 @@ class PassableVacuumCard extends LitElement {
             ? html`
                 <div
                   id="map-wrapper"
-                  style="aspect-ratio: ${mapDim.loaded ? `${mapDim.w} / ${mapDim.h}` : "auto"}"
+                  class="${mapDim.loaded ? "sized" : ""}"
+                  style="--map-ar: ${mapDim.loaded && mapDim.h ? mapDim.w / mapDim.h : 1};"
                 >
                   <img
                     src="${data.mapUrl}"
@@ -1958,6 +2355,7 @@ class PassableVacuumCard extends LitElement {
                     ? data.mapData.rooms.map((r) => {
                         const p1 = this._vacToPct(r.x0, r.y0, data.mapData, mapDim);
                         const p2 = this._vacToPct(r.x1, r.y1, data.mapData, mapDim);
+                        if (!p1 || !p2) return "";
                         const isSelected = this._selectedRoomIds.includes(r.id);
                         return html`
                           <div
@@ -1989,41 +2387,38 @@ class PassableVacuumCard extends LitElement {
                     : ""}
 
                   ${this._mapMode === "zones" && this._customZone
-                    ? html`
-                        <div
-                          class="custom-zone"
-                          style="left:${this._customZone.x * 100}%; top:${this._customZone.y * 100}%; width:${this._customZone.w * 100}%; height:${this._customZone.h * 100}%;"
-                        >
+                    ? (() => {
+                        const zBounds = this._getZoneVacBounds(this._customZone, data.mapData, mapDim);
+                        const useFeet = this.hass?.config?.unit_system?.length === "mi";
+                        const dimLabel = zBounds
+                          ? useFeet
+                            ? `${(zBounds.widthM * 3.28084).toFixed(1)} × ${(zBounds.heightM * 3.28084).toFixed(1)} ft`
+                            : `${zBounds.widthM.toFixed(1)} × ${zBounds.heightM.toFixed(1)} m`
+                          : "";
+                        return html`
                           <div
-                            class="zone-handle fill"
-                            @pointerdown=${(e) => {
-                              e.stopPropagation();
-                              this._zoneDrag = {
-                                type: "move",
-                                startPct: this._getEventPct(e),
-                                startZone: { ...this._customZone },
-                              };
-                            }}
-                          ></div>
-                          ${["tl", "tr", "bl", "br"].map(
-                            (pos) => html`
-                              <div
-                                class="zone-handle corner ${pos}"
-                                @pointerdown=${(e) => {
-                                  e.stopPropagation();
-                                  this._zoneDrag = {
-                                    type: pos,
-                                    startPct: this._getEventPct(e),
-                                    startZone: { ...this._customZone },
-                                  };
-                                }}
-                              >
-                                <div class="corner-dot"></div>
-                              </div>
-                            `
-                          )}
-                        </div>
-                      `
+                            class="custom-zone"
+                            style="left:${this._customZone.x * 100}%; top:${this._customZone.y * 100}%; width:${this._customZone.w * 100}%; height:${this._customZone.h * 100}%;"
+                            @click=${(e) => e.stopPropagation()}
+                          >
+                            <div
+                              class="zone-handle fill"
+                              @pointerdown=${(e) => this._startZoneDrag(e, "move")}
+                            ></div>
+                            ${dimLabel ? html`<span class="zone-dim-badge">${dimLabel}</span>` : ""}
+                            ${["tl", "tr", "bl", "br"].map(
+                              (pos) => html`
+                                <div
+                                  class="zone-handle corner ${pos}"
+                                  @pointerdown=${(e) => this._startZoneDrag(e, pos)}
+                                >
+                                  <div class="corner-dot"></div>
+                                </div>
+                              `
+                            )}
+                          </div>
+                        `;
+                      })()
                     : ""}
                 </div>
               `
@@ -2125,60 +2520,166 @@ class PassableVacuumCard extends LitElement {
   }
 
   _renderMapQuickControls(data, hasSelection, isCleaning) {
-    const cleanMode = data.entities.cleaningMode;
+    const prefs = this._getEffectiveCleanSettings(data);
+    const showConfigPanel = this._mapMode !== "pin" && this._mapMode !== "routines";
+    const configTitle =
+      this._mapMode === "zones"
+        ? "Zone Clean Settings"
+        : this._mapMode === "rooms" && this._selectedRoomIds.length > 0
+        ? "Room Clean Settings"
+        : "Clean Settings";
+    const modeMeta = {
+      vacuum: { label: "Vacuum", icon: "mdi:vacuum-outline" },
+      vac_and_mop: { label: "Vac & Mop", icon: "mdi:broom" },
+      mop: { label: "Mop", icon: "mdi:water-outline" },
+      custom: { label: "Custom", icon: "mdi:tune" },
+    };
+
+    const primaryLabel = this._isStartingClean
+      ? "Starting..."
+      : this._mapMode === "zones" && this._customZone
+      ? "Clean Zone"
+      : this._mapMode === "rooms" && this._selectedRoomIds.length > 0
+      ? `Clean ${this._selectedRoomIds.length} Room${this._selectedRoomIds.length === 1 ? "" : "s"}`
+      : this._mapMode === "pin" && this._targetPin
+      ? "Go to Pin"
+      : this._mapMode === "routines" && this._selectedRoutineId
+      ? "Run Routine"
+      : isCleaning
+      ? "Pause"
+      : "Start Clean";
+
     return html`
       <div class="controls-bar-stack">
-        ${cleanMode
-          ? this._renderSelectRow(
-              "Cleaning Mode",
-              "mdi:broom",
-              cleanMode.state,
-              cleanMode.attributes?.options || [],
-              (opt) => this._setSelect(cleanMode.entity_id, opt)
-            )
+        ${showConfigPanel
+          ? html`
+              <div class="clean-config-panel">
+                <div class="clean-config-header">
+                  <span class="clean-config-title">${configTitle}</span>
+                  ${this._mapMode === "zones" || this._mapMode === "rooms"
+                    ? html`
+                        <button
+                          type="button"
+                          class="passes-chip"
+                          @click=${() => (this._repeats = this._repeats >= 3 ? 1 : this._repeats + 1)}
+                          title="Number of passes"
+                        >
+                          <ha-icon icon="mdi:repeat" style="--mdc-icon-size:14px;"></ha-icon>
+                          <span>${this._repeats}× Pass${this._repeats === 1 ? "" : "es"}</span>
+                        </button>
+                      `
+                    : ""}
+                </div>
+
+                ${prefs.modeOpts.length > 0
+                  ? html`
+                      <div class="mode-segment-group" role="group" aria-label="Cleaning Mode">
+                        ${prefs.modeOpts.map((opt) => {
+                          const meta = modeMeta[opt] || { label: formatSettingName(opt), icon: "mdi:broom" };
+                          return html`
+                            <button
+                              type="button"
+                              class="mode-seg-btn ${prefs.mode === opt ? "active" : ""}"
+                              aria-pressed="${prefs.mode === opt ? "true" : "false"}"
+                              @click=${() => this._selectJobMode(data, opt)}
+                            >
+                              <ha-icon icon="${meta.icon}" style="--mdc-icon-size:16px;"></ha-icon>
+                              <span>${meta.label}</span>
+                            </button>
+                          `;
+                        })}
+                      </div>
+                    `
+                  : ""}
+
+                ${prefs.mode === "custom"
+                  ? html`
+                      <div class="clean-custom-note">
+                        <ha-icon icon="mdi:information-outline" style="--mdc-icon-size:15px;"></ha-icon>
+                        <span>Uses per-room settings from the Roborock app</span>
+                      </div>
+                    `
+                  : html`
+                      <div class="clean-params-grid">
+                        ${prefs.usesVacuum && prefs.suctionOpts.length > 0
+                          ? html`
+                              <button
+                                type="button"
+                                class="clean-param-btn"
+                                @click=${() => (this._activePopup = "fan_speed")}
+                              >
+                                <span class="param-label">Suction</span>
+                                <span class="param-value">
+                                  <ha-icon icon="mdi:fan" style="--mdc-icon-size:15px;"></ha-icon>
+                                  <span>${formatSettingName(prefs.fanSpeed || "balanced")}</span>
+                                </span>
+                              </button>
+                            `
+                          : ""}
+                        ${prefs.usesMop && data.entities.mopIntensity && prefs.waterOpts.length > 0
+                          ? html`
+                              <button
+                                type="button"
+                                class="clean-param-btn"
+                                @click=${() => (this._activePopup = "mop_intensity")}
+                              >
+                                <span class="param-label">Water Flow</span>
+                                <span class="param-value">
+                                  <ha-icon icon="mdi:water-outline" style="--mdc-icon-size:15px;"></ha-icon>
+                                  <span>${formatSettingName(prefs.mopIntensity || "medium")}</span>
+                                </span>
+                              </button>
+                            `
+                          : ""}
+                        ${prefs.usesMop && data.entities.mopMode && prefs.routeOpts.length > 0
+                          ? html`
+                              <button
+                                type="button"
+                                class="clean-param-btn"
+                                @click=${() => (this._activePopup = "mop_mode")}
+                              >
+                                <span class="param-label">Mop Route</span>
+                                <span class="param-value">
+                                  <ha-icon icon="mdi:gesture-swipe" style="--mdc-icon-size:15px;"></ha-icon>
+                                  <span>${formatSettingName(prefs.mopMode || "standard")}</span>
+                                </span>
+                              </button>
+                            `
+                          : ""}
+                      </div>
+                    `}
+              </div>
+            `
           : ""}
 
         <div class="control-pill-row">
           <button
-            class="control-btn ${this._activePopup === "fan_speed" ? "active" : ""}"
-            @click=${() => (this._activePopup = "fan_speed")}
-            title="Suction: ${formatSettingName(data.attributes.fan_speed || "max")}"
-          >
-            <ha-icon icon="mdi:fan"></ha-icon>
-            <span class="mini-tag">${formatSettingName(data.attributes.fan_speed || "max")}</span>
-          </button>
-
-          ${data.entities.mopIntensity
-            ? html`
-                <button
-                  class="control-btn ${this._activePopup === "mop_intensity" ? "active" : ""} ${cleanMode?.state === "vacuum" ? "dimmed" : ""}"
-                  @click=${() => (this._activePopup = "mop_intensity")}
-                  title="Water Flow"
-                >
-                  <ha-icon icon="mdi:water-outline"></ha-icon>
-                  <span class="mini-tag">${formatSettingName(data.entities.mopIntensity.state)}</span>
-                </button>
-              `
-            : ""}
-
-          <button
-            class="main-play-btn ${hasSelection ? "selection" : isCleaning ? "cleaning" : ""}"
+            type="button"
+            class="main-play-btn ${hasSelection ? "selection labeled" : isCleaning ? "cleaning" : ""}"
+            ?disabled=${this._isStartingClean}
             @click=${() =>
               hasSelection
                 ? this._cleanSelected(data.mapData)
-                : this._doAction(isCleaning ? "pause" : "start")}
-            title="${hasSelection ? "Clean Selected" : isCleaning ? "Pause" : "Start Clean"}"
+                : isCleaning
+                ? this._doAction("pause")
+                : this._startFullClean(data)}
+            title="${primaryLabel}"
           >
-            <ha-icon icon="${isCleaning && !hasSelection ? "mdi:pause" : "mdi:play"}" style="--mdc-icon-size:26px;"></ha-icon>
+            <ha-icon
+              icon="${this._isStartingClean ? "mdi:loading" : isCleaning && !hasSelection ? "mdi:pause" : "mdi:play"}"
+              class="${this._isStartingClean ? "spin-icon" : ""}"
+              style="--mdc-icon-size:24px;"
+            ></ha-icon>
+            ${hasSelection || this._isStartingClean ? html`<span>${primaryLabel}</span>` : ""}
           </button>
 
-          <button class="control-btn" @click=${() => this._doAction("stop")} title="Stop">
+          <button type="button" class="control-btn" @click=${() => this._doAction("stop")} title="Stop">
             <ha-icon icon="mdi:stop"></ha-icon>
           </button>
-          <button class="control-btn" @click=${() => this._doAction("return_to_base")} title="Dock">
+          <button type="button" class="control-btn" @click=${() => this._doAction("return_to_base")} title="Dock">
             <ha-icon icon="mdi:home-import-outline"></ha-icon>
           </button>
-          <button class="control-btn" @click=${(e) => this._locateRobot(e)} title="Locate Robot">
+          <button type="button" class="control-btn" @click=${(e) => this._locateRobot(e)} title="Locate Robot">
             <ha-icon icon="mdi:crosshairs-gps"></ha-icon>
           </button>
         </div>
@@ -2187,6 +2688,7 @@ class PassableVacuumCard extends LitElement {
   }
 
   _renderQuickPopups(data) {
+    const prefs = this._getEffectiveCleanSettings(data);
     const renderOptOverlay = (id, title, opts, current, onSelect) => {
       if (this._activePopup !== id) return "";
       return html`
@@ -2228,17 +2730,26 @@ class PassableVacuumCard extends LitElement {
       ${renderOptOverlay(
         "fan_speed",
         "Suction Power",
-        data.attributes.fan_speed_list || ["quiet", "balanced", "turbo", "max"],
-        data.attributes.fan_speed,
-        (v) => this._setFanSpeed(v)
+        prefs.suctionOpts,
+        prefs.fanSpeed,
+        (v) => this._selectJobFanSpeed(data, v)
       )}
       ${data.entities.mopIntensity
         ? renderOptOverlay(
             "mop_intensity",
             "Mop Water Flow",
-            data.entities.mopIntensity.attributes.options || [],
-            data.entities.mopIntensity.state,
-            (v) => this._setSelect(data.entities.mopIntensity.entity_id, v)
+            prefs.waterOpts,
+            prefs.mopIntensity,
+            (v) => this._selectJobMopIntensity(data, v)
+          )
+        : ""}
+      ${data.entities.mopMode
+        ? renderOptOverlay(
+            "mop_mode",
+            "Mop Route Pattern",
+            prefs.routeOpts,
+            prefs.mopMode,
+            (v) => this._selectJobMopMode(data, v)
           )
         : ""}
     `;
@@ -2395,82 +2906,99 @@ class PassableVacuumCard extends LitElement {
       </div>
 
       <!-- Cleaning Settings -->
-      <div class="passable-section-card">
-        <div class="passable-section-header">
-          <span class="passable-section-title">Robot Cleaning Preferences</span>
-        </div>
+      ${(() => {
+        const prefs = this._getEffectiveCleanSettings(data);
+        const modeOptsAll = this._getModeOptions(data, false);
+        return html`
+          <div class="passable-section-card">
+            <div class="passable-section-header">
+              <span class="passable-section-title">Robot Cleaning Preferences</span>
+            </div>
 
-        ${data.entities.cleaningMode
-          ? this._renderSelectRow(
-              "Cleaning Mode",
-              "mdi:broom",
-              data.entities.cleaningMode.state,
-              data.entities.cleaningMode.attributes?.options || [],
-              (opt) => this._setSelect(data.entities.cleaningMode.entity_id, opt)
-            )
-          : ""}
+            ${data.entities.cleaningMode
+              ? this._renderSelectRow(
+                  "Cleaning Mode",
+                  "mdi:broom",
+                  prefs.mode,
+                  modeOptsAll,
+                  (opt) => this._selectJobMode(data, opt)
+                )
+              : ""}
 
-        ${this._renderSelectRow(
-          "Suction Power",
-          "mdi:fan",
-          data.attributes.fan_speed,
-          data.attributes.fan_speed_list || [],
-          (opt) => this._setFanSpeed(opt)
-        )}
+            ${prefs.usesVacuum && prefs.suctionOpts.length > 0
+              ? this._renderSelectRow(
+                  "Suction Power",
+                  "mdi:fan",
+                  prefs.fanSpeed,
+                  prefs.suctionOpts,
+                  (opt) => this._selectJobFanSpeed(data, opt)
+                )
+              : ""}
 
-        ${data.entities.mopIntensity
-          ? this._renderSelectRow(
-              "Mop Water Flow",
-              "mdi:water-outline",
-              data.entities.mopIntensity.state,
-              data.entities.mopIntensity.attributes?.options || [],
-              (opt) => this._setSelect(data.entities.mopIntensity.entity_id, opt)
-            )
-          : ""}
+            ${prefs.usesMop && data.entities.mopIntensity && prefs.waterOpts.length > 0
+              ? this._renderSelectRow(
+                  "Mop Water Flow",
+                  "mdi:water-outline",
+                  prefs.mopIntensity,
+                  prefs.waterOpts,
+                  (opt) => this._selectJobMopIntensity(data, opt)
+                )
+              : ""}
 
-        ${data.entities.mopMode
-          ? this._renderSelectRow(
-              "Mop Route Pattern",
-              "mdi:gesture-swipe",
-              data.entities.mopMode.state,
-              data.entities.mopMode.attributes?.options || [],
-              (opt) => this._setSelect(data.entities.mopMode.entity_id, opt)
-            )
-          : ""}
+            ${prefs.usesMop && data.entities.mopMode && prefs.routeOpts.length > 0
+              ? this._renderSelectRow(
+                  "Mop Route Pattern",
+                  "mdi:gesture-swipe",
+                  prefs.mopMode,
+                  prefs.routeOpts,
+                  (opt) => this._selectJobMopMode(data, opt)
+                )
+              : ""}
 
-        ${data.settings.volume
-          ? (() => {
-              const vMin = Number(data.settings.volume.attributes?.min ?? 0);
-              const vMax = Number(data.settings.volume.attributes?.max ?? 100);
-              const vVal = Math.round(parseFloat(data.settings.volume.state) || 0);
-              const vPct = vMax > vMin ? Math.max(0, Math.min(100, ((vVal - vMin) / (vMax - vMin)) * 100)) : 0;
-              return html`
-                <div class="slider-control">
-                  <div class="slider-header">
-                    <span>Voice Volume</span>
-                    <span class="slider-val">${vVal}%</span>
+            ${prefs.mode === "custom"
+              ? html`
+                  <div class="clean-custom-note">
+                    <ha-icon icon="mdi:information-outline" style="--mdc-icon-size:15px;"></ha-icon>
+                    <span>Uses per-room settings from the Roborock app</span>
                   </div>
-                  <div class="p-slider-wrap">
-                    <div class="p-slider-track">
-                      <div class="p-slider-fill" style="width:clamp(0px, calc(${vPct}% - 8px), calc(100% - 16px));"></div>
-                      <div class="p-slider-handle"></div>
-                      <div class="p-slider-rest"></div>
+                `
+              : ""}
+
+            ${data.settings.volume
+              ? (() => {
+                  const vMin = Number(data.settings.volume.attributes?.min ?? 0);
+                  const vMax = Number(data.settings.volume.attributes?.max ?? 100);
+                  const vVal = Math.round(parseFloat(data.settings.volume.state) || 0);
+                  const vPct = vMax > vMin ? Math.max(0, Math.min(100, ((vVal - vMin) / (vMax - vMin)) * 100)) : 0;
+                  return html`
+                    <div class="slider-control">
+                      <div class="slider-header">
+                        <span>Voice Volume</span>
+                        <span class="slider-val">${vVal}%</span>
+                      </div>
+                      <div class="p-slider-wrap">
+                        <div class="p-slider-track">
+                          <div class="p-slider-fill" style="width:clamp(0px, calc(${vPct}% - 8px), calc(100% - 16px));"></div>
+                          <div class="p-slider-handle"></div>
+                          <div class="p-slider-rest"></div>
+                        </div>
+                        <input
+                          type="range"
+                          class="p-range-input"
+                          min="${vMin}"
+                          max="${vMax}"
+                          step="5"
+                          .value=${String(vVal)}
+                          @change=${(e) => this._setNum(data.settings.volume.entity_id, e.target.value)}
+                        />
+                      </div>
                     </div>
-                    <input
-                      type="range"
-                      class="p-range-input"
-                      min="${vMin}"
-                      max="${vMax}"
-                      step="5"
-                      .value=${String(vVal)}
-                      @change=${(e) => this._setNum(data.settings.volume.entity_id, e.target.value)}
-                    />
-                  </div>
-                </div>
-              `;
-            })()
-          : ""}
-      </div>
+                  `;
+                })()
+              : ""}
+          </div>
+        `;
+      })()}
     `;
   }
 
@@ -3839,11 +4367,16 @@ class PassableVacuumCard extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
+        container-type: size;
       }
       #map-wrapper {
         position: relative;
         max-width: 100%;
         max-height: 100%;
+      }
+      #map-wrapper.sized {
+        width: min(100cqw, calc(100cqh * var(--map-ar, 1)));
+        height: min(100cqh, calc(100cqw / var(--map-ar, 1)));
       }
       #map-wrapper img {
         width: 100%;
@@ -3851,6 +4384,9 @@ class PassableVacuumCard extends LitElement {
         object-fit: contain;
         display: block;
         pointer-events: none;
+      }
+      #map-wrapper.sized img {
+        object-fit: fill;
       }
       .room-overlay {
         position: absolute;
@@ -3892,16 +4428,34 @@ class PassableVacuumCard extends LitElement {
         align-items: center;
         justify-content: center;
       }
-      .zone-handle.corner.tl { top: -14px; left: -14px; }
-      .zone-handle.corner.tr { top: -14px; right: -14px; }
-      .zone-handle.corner.bl { bottom: -14px; left: -14px; }
-      .zone-handle.corner.br { bottom: -14px; right: -14px; }
+      .zone-handle.corner.tl { top: -14px; left: -14px; cursor: nwse-resize; }
+      .zone-handle.corner.tr { top: -14px; right: -14px; cursor: nesw-resize; }
+      .zone-handle.corner.bl { bottom: -14px; left: -14px; cursor: nesw-resize; }
+      .zone-handle.corner.br { bottom: -14px; right: -14px; cursor: nwse-resize; }
       .corner-dot {
-        width: 8px;
-        height: 8px;
+        width: 12px;
+        height: 12px;
         background: var(--m3-surface-low);
         border-radius: var(--m3-radius-full);
-        border: 2px solid var(--m3-primary);
+        border: 2.5px solid var(--m3-primary);
+        box-shadow: var(--md-sys-elevation-level1, 0 1px 4px rgba(0, 0, 0, 0.22));
+      }
+      .zone-dim-badge {
+        position: absolute;
+        left: 50%;
+        bottom: 6px;
+        transform: translateX(-50%);
+        background: color-mix(in srgb, var(--m3-surface-high) 92%, transparent);
+        color: var(--m3-on-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-primary) 45%, transparent);
+        border-radius: var(--m3-radius-full);
+        padding: 2px 8px;
+        font-size: 10.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        pointer-events: none;
+        box-shadow: var(--md-sys-elevation-level1, 0 1px 3px rgba(0, 0, 0, 0.16));
       }
 
       .battery-badge,
@@ -3969,6 +4523,144 @@ class PassableVacuumCard extends LitElement {
         flex-direction: column;
         gap: 8px;
         align-items: stretch;
+      }
+      .clean-config-panel {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 11px;
+        border-radius: var(--m3-radius-lg);
+        background: var(--m3-surface);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+      }
+      .clean-config-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .clean-config-title {
+        font-size: 11.5px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--m3-on-surface-variant);
+      }
+      .passes-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 10px;
+        min-height: 28px;
+        border-radius: var(--m3-radius-full);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast);
+      }
+      .passes-chip:hover { background: var(--m3-surface-highest); }
+      .passes-chip:active { border-radius: var(--m3-radius-sm); transform: scale(0.95); }
+      .mode-segment-group {
+        display: flex;
+        gap: 3px;
+        padding: 3px;
+        border-radius: var(--m3-radius-full);
+        background: var(--m3-surface-high);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
+      }
+      .mode-seg-btn {
+        flex: 1;
+        min-width: 0;
+        min-height: 36px;
+        padding: 6px 8px;
+        border: none;
+        border-radius: var(--m3-radius-sm);
+        background: transparent;
+        color: var(--m3-on-surface-variant);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        white-space: nowrap;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), color var(--m3-effects-fast);
+      }
+      .mode-seg-btn:first-child { border-radius: var(--m3-radius-full) var(--m3-radius-sm) var(--m3-radius-sm) var(--m3-radius-full); }
+      .mode-seg-btn:last-child { border-radius: var(--m3-radius-sm) var(--m3-radius-full) var(--m3-radius-full) var(--m3-radius-sm); }
+      .mode-seg-btn:only-child { border-radius: var(--m3-radius-full); }
+      .mode-seg-btn:hover:not(.active) {
+        background: var(--m3-state-hover);
+        color: var(--m3-on-surface);
+      }
+      .mode-seg-btn:active { transform: scale(0.96); }
+      .mode-seg-btn.active {
+        background: var(--m3-primary);
+        color: var(--m3-on-primary);
+        border-radius: var(--m3-radius-full);
+      }
+      .clean-params-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        gap: 6px;
+      }
+      .clean-param-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 8px 10px;
+        min-height: 46px;
+        border-radius: var(--m3-radius-md);
+        border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 55%, transparent);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface);
+        font-family: inherit;
+        cursor: pointer;
+        text-align: left;
+        transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), background var(--m3-effects-fast), border-color var(--m3-effects-fast);
+      }
+      .clean-param-btn:hover {
+        background: var(--m3-surface-highest);
+        border-color: color-mix(in srgb, var(--m3-primary) 45%, transparent);
+      }
+      .clean-param-btn:active {
+        border-radius: var(--m3-radius-sm);
+        transform: scale(0.97);
+      }
+      .param-label {
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--m3-on-surface-variant);
+      }
+      .param-value {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--m3-on-surface);
+      }
+      .param-value ha-icon { color: var(--m3-primary); }
+      .clean-custom-note {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border-radius: var(--m3-radius-md);
+        background: var(--m3-surface-high);
+        color: var(--m3-on-surface-variant);
+        font-size: 12px;
+        font-weight: 500;
       }
       .passable-select-row {
         display: flex;
@@ -4073,10 +4765,20 @@ class PassableVacuumCard extends LitElement {
         justify-content: center;
         transition: border-radius var(--m3-spatial-fast), transform var(--m3-spatial-fast), filter var(--m3-effects-fast);
       }
-      .main-play-btn:hover { filter: brightness(1.06); }
-      .main-play-btn:active { border-radius: var(--m3-radius-lg); transform: scale(0.93); }
+      .main-play-btn:hover:not(:disabled) { filter: brightness(1.06); }
+      .main-play-btn:active:not(:disabled) { border-radius: var(--m3-radius-lg); transform: scale(0.93); }
+      .main-play-btn:disabled { opacity: 0.7; cursor: wait; }
       .main-play-btn.cleaning { background: var(--m3-warn); }
       .main-play-btn.selection { background: var(--m3-good); }
+      .main-play-btn.labeled {
+        width: auto;
+        padding: 0 18px;
+        gap: 6px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
 
       /* SECTION CARDS (CONTROLS & DOCK, SCHEDULE, HEALTH) */
       .passable-section-card {
