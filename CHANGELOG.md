@@ -5,6 +5,14 @@ All notable changes to **Passable Vacuum Card** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.1] - 2027-01-02
+
+### Changed
+- **Removed Duplicate Pass Counter Button**: Removed the redundant `x1` repeat button from the map toolbar (and unused `.repeat-btn` CSS) so `1× Pass` in the **Clean Settings** panel is the single passes control.
+
+### Fixed
+- **Mobile Mode Pill Text Clipping**: Added container-query responsive layout (`@container (max-width: 390px)`) to `.clean-config-panel` / `.mode-segment-group` and switched `.mode-seg-btn` to `flex: 1 1 auto` (stacking icon above label on narrow screens) so `Vac & Mop` and `Custom` fit cleanly without clipping or overflow on phones.
+
 ## [2.5.0] - 2027-01-02
 
 ### Added

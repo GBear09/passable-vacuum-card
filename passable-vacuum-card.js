@@ -1,6 +1,6 @@
 /**
  * Passable Vacuum Card
- * Version: 2.5.0
+ * Version: 2.5.1
  * GitHub: https://github.com/GBear09/passable-vacuum-card
  *
  * Passable design-system robot vacuum card featuring model-accurate Roborock Q Revo &
@@ -9,7 +9,7 @@
  * Schedule, Health).
  */
 
-const CARD_VERSION = "2.5.0";
+const CARD_VERSION = "2.5.1";
 
 const VACUUM_TABS = [
   { id: "map", label: "Map", icon: "mdi:map-outline" },
@@ -2242,20 +2242,6 @@ class PassableVacuumCard extends LitElement {
               <ha-icon icon="mdi:playlist-check"></ha-icon>
             </button>
           </div>
-          ${this._mapMode === "rooms" || this._mapMode === "zones"
-            ? html`
-                <button
-                  class="map-btn repeat-btn"
-                  @click=${(e) => {
-                    e.stopPropagation();
-                    this._repeats = this._repeats >= 3 ? 1 : this._repeats + 1;
-                  }}
-                >
-                  <ha-icon icon="mdi:repeat"></ha-icon>
-                  <span>x${this._repeats}</span>
-                </button>
-              `
-            : ""}
         </div>
 
         ${data.settings.selectedMap
@@ -4311,14 +4297,6 @@ class PassableVacuumCard extends LitElement {
         border-color: transparent;
         color: var(--m3-on-primary);
       }
-      .repeat-btn {
-        width: auto;
-        padding: 0 11px;
-        gap: 4px;
-        font-size: 12px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-      }
 
       .floor-switcher-pill {
         position: absolute;
@@ -4525,6 +4503,7 @@ class PassableVacuumCard extends LitElement {
         align-items: stretch;
       }
       .clean-config-panel {
+        container-type: inline-size;
         display: flex;
         flex-direction: column;
         gap: 8px;
@@ -4574,7 +4553,7 @@ class PassableVacuumCard extends LitElement {
         border: 1px solid color-mix(in srgb, var(--m3-outline-variant) 50%, transparent);
       }
       .mode-seg-btn {
-        flex: 1;
+        flex: 1 1 auto;
         min-width: 0;
         min-height: 36px;
         padding: 6px 8px;
@@ -4605,6 +4584,30 @@ class PassableVacuumCard extends LitElement {
         background: var(--m3-primary);
         color: var(--m3-on-primary);
         border-radius: var(--m3-radius-full);
+      }
+      @container (max-width: 390px) {
+        .mode-segment-group {
+          border-radius: var(--m3-radius-lg);
+        }
+        .mode-seg-btn {
+          flex: 1 1 0;
+          flex-direction: column;
+          gap: 2px;
+          padding: 6px 4px;
+          min-height: 44px;
+          font-size: 11px;
+          line-height: 1.15;
+          border-radius: var(--m3-radius-sm);
+        }
+        .mode-seg-btn:first-child {
+          border-radius: var(--m3-radius-md) var(--m3-radius-sm) var(--m3-radius-sm) var(--m3-radius-md);
+        }
+        .mode-seg-btn:last-child {
+          border-radius: var(--m3-radius-sm) var(--m3-radius-md) var(--m3-radius-md) var(--m3-radius-sm);
+        }
+        .mode-seg-btn.active {
+          border-radius: var(--m3-radius-md);
+        }
       }
       .clean-params-grid {
         display: grid;
